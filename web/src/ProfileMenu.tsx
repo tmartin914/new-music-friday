@@ -24,7 +24,7 @@ export default function ProfileMenu({ me, onNotice }: { me: Me | null; onNotice:
   const sendTestEmail = async () => {
     setOpen(false)
     setSending(true)
-    onNotice('Checking your artists on Spotify and sending a test email…')
+    onNotice('Sending a test email…')
     try {
       const result = await api<TestEmailResult>('/admin/jobs/weekly/test-email', { method: 'POST' })
       onNotice(`Sent "${result.subject}" to ${result.sentTo} (${result.releaseCount} releases)`)
@@ -47,17 +47,17 @@ export default function ProfileMenu({ me, onNotice }: { me: Me | null; onNotice:
               <div>{me.name ?? me.email}</div>
               <small>
                 {me.email}
-                {isAdmin && ' · admin'}
+                {isAdmin && ' · Admin'}
               </small>
             </div>
           )}
           {isAdmin && (
             <button role="menuitem" onClick={sendTestEmail} disabled={sending}>
-              Send me a test email
+              Send Me a Test Email
             </button>
           )}
           <button role="menuitem" onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}>
-            Sign out
+            Sign Out
           </button>
         </div>
       )}

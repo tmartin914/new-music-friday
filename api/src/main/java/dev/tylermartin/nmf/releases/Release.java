@@ -49,6 +49,9 @@ public class Release {
 	@Column(name = "first_seen_at", nullable = false, insertable = false, updatable = false)
 	private Instant firstSeenAt;
 
+	@Column(name = "tracks_fetched_at")
+	private Instant tracksFetchedAt;
+
 	protected Release() {
 	}
 
@@ -64,6 +67,14 @@ public class Release {
 		this.releaseDate = releaseDate;
 		this.imageUrl = imageUrl;
 		this.creditedArtists = List.copyOf(creditedArtists);
+	}
+
+	boolean hasTracks() {
+		return tracksFetchedAt != null;
+	}
+
+	void markTracksFetched() {
+		this.tracksFetchedAt = Instant.now();
 	}
 
 	public Long getId() {

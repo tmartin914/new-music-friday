@@ -51,9 +51,16 @@ public class WeeklyDigest {
 			LocalDate releaseDate) {
 	}
 
-	/** Releases dated after {@code runDate - lookbackDays} through {@code runDate}. */
+	/** The user's Spotify playlist, for those who connected Spotify. */
+	public record PlaylistLink(String url, int trackCount) {
+	}
+
+	/**
+	 * Releases dated after {@code runDate - lookbackDays} through {@code runDate}.
+	 * @param playlist null if the user has no playlist
+	 */
 	@Transactional(readOnly = true)
-	public Email build(User user, LocalDate runDate, int lookbackDays) {
+	public Email build(User user, LocalDate runDate, int lookbackDays, PlaylistLink playlist) {
 		List<ArtistCard> cards = cards(releaseArtists.findForUser(user.getId(), runDate.minusDays(lookbackDays), runDate));
 		int releaseCount = cards.stream().mapToInt(card -> card.releases().size()).sum();
 		String period = runDate.minusDays(lookbackDays - 1).format(PERIOD_DAY) + " – " + runDate.format(PERIOD_DAY);
@@ -69,10 +76,17 @@ public class WeeklyDigest {
 		context.setVariable("cards", cards);
 		context.setVariable("manageUrl", manageUrl);
 		context.setVariable("unsubscribeUrl", unsubscribeUrl);
+		context.setVariable("playlist", playlist);
+		context.setVariable("playlistNote", playlist == null ? null : playlistNote(playlist));
 		String html = templates.process("email/weekly", context);
 
-		return new Email(subject(cards), html, text(period, summary, cards, manageUrl, unsubscribeUrl), unsubscribeUrl,
-				releaseCount);
+		return new Email(subject(cards), html, text(period, summary, cards, manageUrl, unsubscribeUrl, playlist),
+				unsubscribeUrl, releaseCount);
+	}
+
+	private static String playlistNote(PlaylistLink playlist) {
+		return "Your New Music Friday playlist has " + plural(playlist.trackCount(), "track")
+				+ " from the last 30 days.";
 	}
 
 	/**
@@ -124,8 +138,11 @@ public class WeeklyDigest {
 	}
 
 	private static String text(String period, String summary, List<ArtistCard> cards, String manageUrl,
-			String unsubscribeUrl) {
+			String unsubscribeUrl, PlaylistLink playlist) {
 		var text = new StringBuilder("New Music Friday (").append(period).append("): ").append(summary).append('\n');
+		if (playlist != null) {
+			text.append(playlistNote(playlist)).append('\n').append(playlist.url()).append('\n');
+		}
 		for (ArtistCard card : cards) {
 			text.append('\n').append(card.name()).append('\n');
 			for (ReleaseLine line : card.releases()) {

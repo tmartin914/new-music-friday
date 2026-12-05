@@ -46,6 +46,9 @@ nmf:
     api-url: https://api.spotify.com/v1
     accounts-url: https://accounts.spotify.com
     market: US
+    redirect-uri: ${SPOTIFY_REDIRECT_URI:http://127.0.0.1:8080/spotify/callback}
+    max-users: 5
+    token-encryption-key: ${SPOTIFY_TOKEN_KEY}
   mail:
     from: ${GMAIL_USER}
     from-name: New Music Friday

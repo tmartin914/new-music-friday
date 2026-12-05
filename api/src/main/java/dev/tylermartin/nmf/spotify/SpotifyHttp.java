@@ -1,0 +1,82 @@
+package dev.tylermartin.nmf.spotify;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.function.Supplier;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+/** HTTP plumbing shared by the app-level and user-level Spotify clients. */
+@Component
+class SpotifyHttp {
+
+	private static final int MAX_ATTEMPTS = 3;
+	private static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(30);
+
+	private final RestClient api;
+	private final RestClient accounts;
+	private final SpotifyQuota quota;
+
+	SpotifyHttp(RestClient.Builder builder, SpotifyProperties properties, SpotifyQuota quota) {
+		var requestFactory = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+		requestFactory.setReadTimeout(Duration.ofSeconds(10));
+		this.api = builder.clone().requestFactory(requestFactory).baseUrl(properties.apiUrl()).build();
+		this.accounts = builder.clone().requestFactory(requestFactory).baseUrl(properties.accountsUrl()).build();
+		this.quota = quota;
+	}
+
+	RestClient api() {
+		return api;
+	}
+
+	RestClient accounts() {
+		return accounts;
+	}
+
+	/**
+	 * Counts the call and waits out short 429 rate limits. A long one pauses just that endpoint until it passes, since
+	 * calling during the penalty may extend it. Other errors propagate unchanged.
+	 * @param endpoint a stable name for the Spotify endpoint, since Spotify's quotas are per endpoint
+	 */
+	<T> T withRateLimitRetry(String endpoint, Supplier<T> request) {
+		quota.checkNotBlocked(endpoint);
+		for (int attempt = 1;; attempt++) {
+			quota.recordCall(endpoint);
+			try {
+				return request.get();
+			}
+			catch (HttpClientErrorException.TooManyRequests e) {
+				Duration retryAfter = retryAfter(e);
+				if (attempt >= MAX_ATTEMPTS || retryAfter.compareTo(MAX_RETRY_AFTER) > 0) {
+					quota.block(endpoint, retryAfter, e.getResponseBodyAsString());
+					throw new SpotifyRateLimitedException(endpoint, retryAfter, e);
+				}
+				sleep(retryAfter);
+			}
+		}
+	}
+
+	private static Duration retryAfter(HttpClientErrorException e) {
+		String header = e.getResponseHeaders() == null ? null : e.getResponseHeaders().getFirst("Retry-After");
+		try {
+			return Duration.ofSeconds(header == null ? 1 : Long.parseLong(header.trim()));
+		}
+		catch (NumberFormatException ignored) {
+			return Duration.ofSeconds(1);
+		}
+	}
+
+	private static void sleep(Duration duration) {
+		try {
+			Thread.sleep(duration);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new SpotifyException("Interrupted while waiting for Spotify rate limit", e);
+		}
+	}
+
+}

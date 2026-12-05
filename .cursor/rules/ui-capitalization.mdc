@@ -1,0 +1,39 @@
+---
+description: Capitalization for user-facing text in the web app and email/HTML templates
+globs: web/src/**,web/index.html,api/src/main/resources/templates/**
+alwaysApply: false
+---
+
+# UI Capitalization
+
+**Title Case** for short labels the user scans or clicks:
+- Headings and card titles, page `<title>`s
+- Buttons, links styled as buttons, menu items, tabs
+- Status badges and short labels (e.g. `Pending`, `Connected`)
+
+**Sentence case** (capitalize only the first word and proper nouns) for anything read as a sentence:
+- Body copy, taglines, descriptions, empty states
+- Toasts, errors, confirmations, `window.confirm` prompts
+- Input placeholders, email subjects, inline links inside a sentence
+
+Title Case rules: capitalize every word except articles, short conjunctions and short prepositions
+(a, an, the, and, but, or, nor, for, as, at, by, in, of, on, to, up, via), unless first or last.
+
+Always capitalize proper nouns and brands exactly: Spotify, New Music Friday, Auth0, Gmail.
+
+```tsx
+// ❌ BAD
+<h2>Spotify playlist</h2>
+<button>Send me a test email</button>
+<button>Sign out</button>
+onNotice('Spotify Disconnected')
+
+// ✅ GOOD
+<h2>Spotify Playlist</h2>
+<button>Send Me a Test Email</button>
+<button>Sign Out</button>
+onNotice('Spotify disconnected')
+```
+
+Before finishing UI work, scan every changed string against these rules, including email
+templates (`api/src/main/resources/templates/`) and button labels passed in from Java.

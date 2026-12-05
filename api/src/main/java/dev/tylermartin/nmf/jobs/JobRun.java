@@ -48,6 +48,12 @@ public class JobRun {
 	@Column(name = "artist_failures", nullable = false)
 	private int artistFailures;
 
+	@Column(name = "playlists_built", nullable = false)
+	private int playlistsBuilt;
+
+	@Column(name = "playlist_failures", nullable = false)
+	private int playlistFailures;
+
 	@Column(name = "emails_sent", nullable = false)
 	private int emailsSent;
 
@@ -89,6 +95,14 @@ public class JobRun {
 
 	public int getArtistFailures() {
 		return artistFailures;
+	}
+
+	public int getPlaylistsBuilt() {
+		return playlistsBuilt;
+	}
+
+	public int getPlaylistFailures() {
+		return playlistFailures;
 	}
 
 	public int getEmailsSent() {

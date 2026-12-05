@@ -1,17 +1,40 @@
 import { useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useApi, type Me } from './api'
+import AccessAdmin from './AccessAdmin'
 import Artists from './Artists'
 import ProfileMenu from './ProfileMenu'
+import SpotifyCard from './SpotifyCard'
 
 const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
+
+const SPOTIFY_OUTCOMES: Record<string, string> = {
+  connected: 'Spotify connected. Building your playlist now.',
+  cancelled: 'Spotify connection cancelled',
+  expired: 'That Spotify sign-in link expired. Try connecting again.',
+  'not-approved': "Your Spotify access isn't approved",
+  error: "Couldn't connect Spotify. Try again.",
+}
+
+/** Reads and clears the result the API appends when Spotify sign-in redirects back here. */
+function takeSpotifyOutcome(): string | null {
+  const params = new URLSearchParams(window.location.search)
+  const outcome = params.get('spotify')
+  if (!outcome) return null
+  params.delete('spotify')
+  const query = params.toString()
+  window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''))
+  return SPOTIFY_OUTCOMES[outcome] ?? SPOTIFY_OUTCOMES.error
+}
+
+const initialNotice = takeSpotifyOutcome()
 
 function App() {
   const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
   const api = useApi()
   const [me, setMe] = useState<Me | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(initialNotice)
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -29,7 +52,7 @@ function App() {
         <p className="tagline">{TAGLINE}</p>
         {error && <p className="error">Sign-in failed: {error.message}</p>}
         <button className="primary" onClick={() => loginWithRedirect()}>
-          Sign in
+          Sign In
         </button>
       </div>
     )
@@ -53,7 +76,13 @@ function App() {
           <p className="tagline">Only music released since last Friday</p>
         </div>
         {apiError && <p className="error">{apiError}</p>}
-        {me && <Artists />}
+        {me && (
+          <div className="stack">
+            <Artists />
+            <SpotifyCard onNotice={setNotice} />
+            {me.roles.includes('ADMIN') && <AccessAdmin onNotice={setNotice} />}
+          </div>
+        )}
       </main>
     </>
   )

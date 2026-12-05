@@ -35,11 +35,14 @@ public interface JobRunRepository extends JpaRepository<JobRun, Long> {
 			    finished_at = now(),
 			    artists_checked = :artistsChecked,
 			    artist_failures = :artistFailures,
+			    playlists_built = :playlistsBuilt,
+			    playlist_failures = :playlistFailures,
 			    emails_sent = (SELECT count(*) FROM email_deliveries d WHERE d.job_run_id = :id AND d.status = 'SENT'),
 			    emails_failed = (SELECT count(*) FROM email_deliveries d WHERE d.job_run_id = :id AND d.status = 'FAILED'),
 			    error = :error
 			WHERE id = :id
 			""")
-	void finish(Long id, String status, int artistsChecked, int artistFailures, String error);
+	void finish(Long id, String status, int artistsChecked, int artistFailures, int playlistsBuilt,
+			int playlistFailures, String error);
 
 }

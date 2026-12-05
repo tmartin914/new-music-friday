@@ -31,6 +31,9 @@ public class Artist {
 	@Column(name = "updated_at", nullable = false, insertable = false)
 	private Instant updatedAt;
 
+	@Column(name = "releases_checked_at", insertable = false, updatable = false)
+	private Instant releasesCheckedAt;
+
 	protected Artist() {
 	}
 
@@ -48,6 +51,11 @@ public class Artist {
 
 	public String getImageUrl() {
 		return imageUrl;
+	}
+
+	/** Null if never checked. */
+	public Instant getReleasesCheckedAt() {
+		return releasesCheckedAt;
 	}
 
 	public String getSpotifyUrl() {

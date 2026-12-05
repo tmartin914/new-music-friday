@@ -20,6 +20,40 @@ export type Artist = {
 
 export type Subscription = Artist & { subscribedAt: string }
 
+export type SpotifyAccess = 'NONE' | 'PENDING' | 'APPROVED' | 'DENIED' | 'REVOKED'
+
+export type SpotifyStatus = {
+  access: SpotifyAccess
+  connected: boolean
+  needsReconnect: boolean
+  displayName: string | null
+  playlistUrl: string | null
+  playlistTrackCount: number | null
+  playlistBuiltAt: string | null
+  updating: boolean
+  updateLimit: number
+  updatesRemaining: number
+  nextUpdateAt: string | null
+  lastError: string | null
+}
+
+export type AccessRequest = {
+  id: number
+  userId: number
+  email: string
+  name: string | null
+  status: 'PENDING' | 'APPROVED'
+  requestedAt: string
+  decidedAt: string | null
+  connected: boolean
+}
+
+export type AccessOverview = {
+  slotsUsed: number
+  slotLimit: number
+  requests: AccessRequest[]
+}
+
 export type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>
 
 export function useApi(): ApiRequest {
@@ -41,7 +75,8 @@ export function useApi(): ApiRequest {
         const problem = await response.json().catch(() => null)
         throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`)
       }
-      return (response.status === 204 ? undefined : await response.json()) as T
+      const text = await response.text()
+      return (text ? JSON.parse(text) : undefined) as T
     },
     [getAccessTokenSilently],
   )

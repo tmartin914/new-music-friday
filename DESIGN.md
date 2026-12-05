@@ -13,15 +13,33 @@ Multi-user rebuild of `~/Documents/projects/spotify/NewMusicFriday` (Node, singl
 
 ## Spotify access approval
 
-Spotify development mode allows only a small allowlist of connected users (~25), and there's no API to manage that list; it's edited by hand in the Spotify developer dashboard.
+Spotify development mode allows only a small allowlist of connected users (5 as of Dec 2026), and there's no API to manage that list; it's edited by hand in the Spotify developer dashboard.
 
 1. User clicks "Request Spotify playlist" → `access_requests` row (pending).
-2. Admin (Tyler) gets an email: "X requested Spotify access (18/25 slots used)".
+2. Admin (Tyler) gets an email: "X requested Spotify access (3/5 slots used)".
 3. Tyler adds their email in the Spotify dashboard, then clicks Approve in the admin page → user gets an email → clicks Connect Spotify.
 4. Remove: app deletes their tokens, stops their playlist, frees the slot, reminds Tyler to remove them in the dashboard. User drops back to email-only.
 5. All of it goes to the audit log.
 
-Reuse the existing Spotify developer app from NewMusicFriday; add the live HTTPS redirect URI when deployed.
+### Playlist update limits
+
+Users can rebuild their playlist on demand ("Update Playlist"), limited to protect the app's shared Spotify rate limit. Current defaults are constants in code:
+
+- 3 manual updates per user per rolling 24 hours (`PlaylistService.MANUAL_UPDATES_PER_WINDOW` / `MANUAL_UPDATE_WINDOW`), counted from `PLAYLIST_UPDATE_REQUESTED` audit entries.
+- Only the weekly run checks artists for new releases (skipping any checked within the last hour, so retries are cheap), plus a one-off check when someone follows a new artist. Connecting, "Update Playlist" and test emails rebuild from stored releases.
+
+### Spotify quotas (learned Dec 5)
+
+Spotify enforces separate, undocumented daily quotas per endpoint for development-mode apps. The new app hit `QUOTA_EXCEEDED` on "Get Artist's Albums" after roughly 80 calls in a burst, with a ~24h `Retry-After`, while search, artist and album-tracks calls kept working. "Get Several Albums" returns 403 for this app. Search with `tag:new` matches artist names loosely, so it can't replace the albums lookup.
+
+- A long 429 pauses just that endpoint, persisted in `spotify_rate_limits` so restarts don't call it during the penalty.
+- `spotify_call_counts` records calls and 429s per endpoint per UTC day, to learn the real quotas.
+- The albums lookup costs 2 calls per artist (albums, then singles), so a weekly run for 58 artists needs ~116+. If the quota can't cover that, options: move to the older Spotify app (which handles it today) and retire the old GitHub Action, or spread checks across days.
+- One build per user at a time (`spotify_connections.build_started_at` lease, 10 minutes).
+
+**Admin panel (step 7):** per-user overrides of these limits, e.g. raise or remove the daily update cap for a user, or grant a one-off extra update. Likely a nullable `manual_updates_per_day` override per user (null = default), edited from the user's admin page and written to the audit log; the global default could move to config or a feature-flag-style setting. The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist.
+
+Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate from the old NewMusicFriday app, so it has its own user allowlist). Redirect URI `http://127.0.0.1:8080/spotify/callback` (Spotify rejects `localhost`); add the live HTTPS one when deployed.
 
 ## Architecture
 
@@ -69,7 +87,7 @@ None of these are secrets; the SPA is a public client with no secret.
 4. Weekly job + email.
 5. Access requests + Spotify connect + playlists.
 6. Feature flags, concerts, zip settings.
-7. Admin pages + audit log.
+7. Admin pages + audit log. Move the temporary Spotify access section here; add per-user limit overrides (see "Playlist update limits").
 8. Deploy: Render + Neon + Cloudflare Pages; point cron-job.org at it; retire the old GitHub Action whenever.
 9. Tests + CI.
 

@@ -26,7 +26,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
 			VALUES (:userId, :artistId)
 			ON CONFLICT (user_id, artist_id) DO NOTHING
 			""")
-	void insertIfAbsent(Long userId, Long artistId);
+	int insertIfAbsent(Long userId, Long artistId);
 
 	@Transactional
 	@Modifying

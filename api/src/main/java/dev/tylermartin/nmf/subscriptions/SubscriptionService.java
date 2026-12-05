@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +19,13 @@ public class SubscriptionService {
 
 	private final SubscriptionRepository subscriptions;
 	private final ArtistService artistService;
+	private final ApplicationEventPublisher events;
 
-	public SubscriptionService(SubscriptionRepository subscriptions, ArtistService artistService) {
+	public SubscriptionService(SubscriptionRepository subscriptions, ArtistService artistService,
+			ApplicationEventPublisher events) {
 		this.subscriptions = subscriptions;
 		this.artistService = artistService;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -33,7 +37,10 @@ public class SubscriptionService {
 	public SubscriptionResponse subscribe(User user, String spotifyArtistId) {
 		Artist artist = artistService.findOrFetch(spotifyArtistId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown Spotify artist " + spotifyArtistId));
-		return subscribe(user, artist);
+		if (subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0) {
+			events.publishEvent(new ArtistFollowed(user.getId(), artist.getId()));
+		}
+		return subscriptions.findForUser(user.getId(), artist.getId()).map(SubscriptionResponse::from).orElseThrow();
 	}
 
 	public void unsubscribe(User user, String spotifyArtistId) {

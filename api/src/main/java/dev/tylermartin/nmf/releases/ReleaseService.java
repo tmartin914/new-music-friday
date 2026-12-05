@@ -4,6 +4,11 @@ import dev.tylermartin.nmf.artists.Artist;
 import dev.tylermartin.nmf.artists.ArtistRepository;
 import dev.tylermartin.nmf.spotify.SpotifyAlbum;
 import dev.tylermartin.nmf.spotify.SpotifyClient;
+import dev.tylermartin.nmf.spotify.SpotifyRateLimitedException;
+import dev.tylermartin.nmf.spotify.SpotifyTrack;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.slf4j.Logger;
@@ -21,17 +26,20 @@ public class ReleaseService {
 	private final ReleaseArtistRepository releaseArtists;
 	private final ArtistRepository artists;
 	private final TransactionTemplate transaction;
+	private final Clock clock;
 
 	public ReleaseService(SpotifyClient spotify, ReleaseRepository releases, ReleaseArtistRepository releaseArtists,
-			ArtistRepository artists, TransactionTemplate transaction) {
+			ArtistRepository artists, TransactionTemplate transaction, Clock clock) {
 		this.spotify = spotify;
 		this.releases = releases;
 		this.releaseArtists = releaseArtists;
 		this.artists = artists;
 		this.transaction = transaction;
+		this.clock = clock;
 	}
 
-	public record RefreshResult(int artistsChecked, int artistFailures, int releasesSeen) {
+	/** @param rateLimited whether Spotify's rate limit stopped the refresh before every artist was checked */
+	public record RefreshResult(int artistsChecked, int artistFailures, int releasesSeen, boolean rateLimited) {
 
 		public boolean allFailed() {
 			return artistsChecked > 0 && artistFailures == artistsChecked;
@@ -39,29 +47,56 @@ public class ReleaseService {
 
 	}
 
-	/** Fetches each artist's releases since {@code since} from Spotify and stores them. One artist failing doesn't stop the rest. */
-	public RefreshResult refresh(List<Artist> artistsToCheck, LocalDate since) {
+	/**
+	 * Fetches each artist's releases since {@code since} from Spotify and stores them, with each new release's tracks
+	 * (fetched once per album). Artists checked within {@code skipIfCheckedWithin} are skipped. One artist failing
+	 * doesn't stop the rest, but a rate limit does: the remaining artists count as failures. Spotify calls happen
+	 * outside transactions.
+	 */
+	public RefreshResult refresh(List<Artist> artistsToCheck, LocalDate since, Duration skipIfCheckedWithin) {
+		Instant freshAfter = clock.instant().minus(skipIfCheckedWithin);
 		int failures = 0;
 		int seen = 0;
-		for (Artist artist : artistsToCheck) {
+		boolean rateLimited = false;
+		for (int i = 0; i < artistsToCheck.size(); i++) {
+			Artist artist = artistsToCheck.get(i);
+			if (artist.getReleasesCheckedAt() != null && artist.getReleasesCheckedAt().isAfter(freshAfter)) {
+				continue;
+			}
 			try {
-				List<SpotifyAlbum> albums = spotify.albumsReleasedSince(artist.getSpotifyId(), since);
-				for (SpotifyAlbum album : albums) {
-					if (album.releaseDay().isPresent()) {
-						transaction.executeWithoutResult(status -> store(artist, album));
-						seen++;
+				for (SpotifyAlbum album : spotify.albumsReleasedSince(artist.getSpotifyId(), since)) {
+					if (album.releaseDay().isEmpty()) {
+						continue;
 					}
+					Release release = transaction.execute(status -> store(artist, album));
+					if (!release.hasTracks()) {
+						List<SpotifyTrack> tracks = spotify.albumTracks(album.id());
+						transaction.executeWithoutResult(status -> storeTracks(release.getId(), tracks));
+					}
+					seen++;
 				}
+				artists.markReleasesChecked(artist.getId(), clock.instant());
+			}
+			catch (SpotifyRateLimitedException e) {
+				int remaining = artistsToCheck.size() - i;
+				log.warn("Stopping release refresh: {} ({} artists not checked)", e.getBody().getDetail(), remaining);
+				failures += remaining;
+				rateLimited = true;
+				break;
 			}
 			catch (RuntimeException e) {
 				failures++;
 				log.warn("Could not refresh releases for {} ({})", artist.getName(), artist.getSpotifyId(), e);
 			}
 		}
-		return new RefreshResult(artistsToCheck.size(), failures, seen);
+		return new RefreshResult(artistsToCheck.size(), failures, seen, rateLimited);
 	}
 
-	private void store(Artist artist, SpotifyAlbum album) {
+	public List<String> playlistTrackUris(Long userId, LocalDate since, LocalDate until) {
+		return releases.findPlaylistTrackUris(userId, since, until);
+	}
+
+	private Release store(Artist artist, SpotifyAlbum album) {
 		Release release = releases.findBySpotifyAlbumId(album.id()).orElseGet(() -> new Release(album.id()));
 		release.update(album.name(), ReleaseType.of(album.albumType(), album.totalTracks()), album.totalTracks(),
 				album.releaseDay().orElseThrow(), album.imageUrl(),
@@ -73,6 +108,15 @@ public class ReleaseService {
 			releaseArtists.save(new ReleaseArtist(release, artists.getReferenceById(artist.getId()),
 					album.creditPosition(artist.getSpotifyId())));
 		}
+		return release;
+	}
+
+	private void storeTracks(Long releaseId, List<SpotifyTrack> tracks) {
+		for (SpotifyTrack track : tracks) {
+			releases.insertTrack(releaseId, track.uri(), track.name(), String.join(",", track.artistIds()),
+					track.discNumber(), track.trackNumber());
+		}
+		releases.findById(releaseId).orElseThrow().markTracksFetched();
 	}
 
 }

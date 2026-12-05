@@ -1,5 +1,6 @@
 package dev.tylermartin.nmf.artists;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,5 +29,10 @@ public interface ArtistRepository extends JpaRepository<Artist, Long> {
 			       OR artists.image_url IS DISTINCT FROM EXCLUDED.image_url
 			""")
 	void upsert(String spotifyId, String name, String imageUrl);
+
+	@Transactional
+	@Modifying
+	@Query(nativeQuery = true, value = "UPDATE artists SET releases_checked_at = :at WHERE id = :id")
+	void markReleasesChecked(Long id, Instant at);
 
 }

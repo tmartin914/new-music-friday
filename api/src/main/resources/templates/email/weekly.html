@@ -14,7 +14,8 @@
         <div style="color:#000;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.75" th:text="${period}">Nov 28 – Dec 4</div>
         <div style="color:#000;font-size:28px;font-weight:800;padding:4px 0 6px">New Music Friday</div>
         <div style="color:#000;font-size:15px;padding-bottom:18px" th:text="${summary}">3 new releases from 2 artists</div>
-        <a th:href="${manageUrl}" style="display:inline-block;background:#000;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px">Manage your artists</a>
+        <a th:if="${playlist != null}" th:href="${playlist.url()}" style="display:inline-block;background:#000;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px;margin-right:6px">Open Your Playlist</a>
+        <a th:href="${manageUrl}" th:style="${playlist != null} ? 'display:inline-block;color:#000;font-size:14px;font-weight:700;padding:12px 10px' : 'display:inline-block;background:#000;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px'">Manage Your Artists</a>
       </td></tr>
 
       <tr th:if="${!cards.isEmpty()}"><td style="padding:16px 0 0">
@@ -62,8 +63,9 @@
       </td></tr>
 
       <tr><td th:style="|padding:16px 4px 8px;font:12px/1.6 ${font};color:#8a8a8a;text-align:center|">
+        <span th:if="${playlistNote != null}"><a th:href="${playlist.url()}" th:text="${playlistNote}" style="color:#b3b3b3">Playlist</a><br></span>
         You're getting this because you follow artists on New Music Friday.<br>
-        <a th:href="${manageUrl}" style="color:#b3b3b3">Manage artists</a>
+        <a th:href="${manageUrl}" style="color:#b3b3b3">Manage Artists</a>
         &nbsp;&middot;&nbsp;
         <a th:href="${unsubscribeUrl}" style="color:#b3b3b3">Unsubscribe</a>
       </td></tr>
