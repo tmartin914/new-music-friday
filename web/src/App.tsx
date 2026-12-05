@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
-import { useApi, type Me } from './api'
+import { useApi, type Flags, type Me } from './api'
 import AccessAdmin from './AccessAdmin'
 import Artists from './Artists'
+import ConcertsCard from './ConcertsCard'
 import ProfileMenu from './ProfileMenu'
+import SettingsCard from './SettingsCard'
 import SpotifyCard from './SpotifyCard'
 
 const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
@@ -33,13 +35,17 @@ function App() {
   const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
   const api = useApi()
   const [me, setMe] = useState<Me | null>(null)
+  const [flags, setFlags] = useState<Flags>({})
   const [apiError, setApiError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(initialNotice)
 
   useEffect(() => {
     if (!isAuthenticated) return
-    api<Me>('/me')
-      .then(setMe)
+    Promise.all([api<Me>('/me'), api<Flags>('/me/flags')])
+      .then(([me, flags]) => {
+        setMe(me)
+        setFlags(flags)
+      })
       .catch((e: Error) => setApiError(e.message))
   }, [isAuthenticated, api])
 
@@ -79,7 +85,9 @@ function App() {
         {me && (
           <div className="stack">
             <Artists />
-            <SpotifyCard onNotice={setNotice} />
+            {flags.concerts && <ConcertsCard me={me} onNotice={setNotice} />}
+            <SpotifyCard playlistsPaused={flags['playlist-build'] === false} onNotice={setNotice} />
+            <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
             {me.roles.includes('ADMIN') && <AccessAdmin onNotice={setNotice} />}
           </div>
         )}

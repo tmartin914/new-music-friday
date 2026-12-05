@@ -4,7 +4,13 @@ import { useApi, type SpotifyStatus } from './api'
 const BUILD_POLL_MS = 3000
 const BUILD_POLL_LIMIT = 60
 
-export default function SpotifyCard({ onNotice }: { onNotice: (message: string) => void }) {
+type Props = {
+  /** An admin turned off playlist building for now. */
+  playlistsPaused: boolean
+  onNotice: (message: string) => void
+}
+
+export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
   const api = useApi()
   const [status, setStatus] = useState<SpotifyStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -91,7 +97,14 @@ export default function SpotifyCard({ onNotice }: { onNotice: (message: string) 
     <div className="card spotify-card">
       <h2>Spotify Playlist</h2>
       {status.connected ? (
-        <Connected status={status} busy={busy} onUpdate={update} onConnect={connect} onDisconnect={disconnect} />
+        <Connected
+          status={status}
+          busy={busy}
+          paused={playlistsPaused}
+          onUpdate={update}
+          onConnect={connect}
+          onDisconnect={disconnect}
+        />
       ) : (
         <NotConnected status={status} busy={busy} onRequest={requestAccess} onConnect={connect} />
       )}
@@ -103,12 +116,13 @@ export default function SpotifyCard({ onNotice }: { onNotice: (message: string) 
 type ConnectedProps = {
   status: SpotifyStatus
   busy: boolean
+  paused: boolean
   onUpdate: () => void
   onConnect: () => void
   onDisconnect: () => void
 }
 
-function Connected({ status, busy, onUpdate, onConnect, onDisconnect }: ConnectedProps) {
+function Connected({ status, busy, paused, onUpdate, onConnect, onDisconnect }: ConnectedProps) {
   if (status.needsReconnect) {
     return (
       <>
@@ -143,14 +157,16 @@ function Connected({ status, busy, onUpdate, onConnect, onDisconnect }: Connecte
         )}
         <button
           className="secondary small"
-          disabled={busy || status.updating || status.updatesRemaining === 0}
+          disabled={busy || paused || status.updating || status.updatesRemaining === 0}
           onClick={onUpdate}
         >
           {status.updating ? 'Updating…' : 'Update Playlist'}
         </button>
         <DisconnectButton status={status} busy={busy} onDisconnect={onDisconnect} />
       </div>
-      <p className="muted allowance">{allowanceText(status)}</p>
+      <p className="muted allowance">
+        {paused ? 'Playlist updates are paused right now. Your playlist keeps its current tracks.' : allowanceText(status)}
+      </p>
     </>
   )
 }
@@ -165,7 +181,7 @@ function allowanceText(status: SpotifyStatus): string {
   return next ? `No updates left. Next one available ${next}.` : 'No updates left'
 }
 
-function DisconnectButton({ status, busy, onDisconnect }: Omit<ConnectedProps, 'onUpdate' | 'onConnect'>) {
+function DisconnectButton({ status, busy, onDisconnect }: Pick<ConnectedProps, 'status' | 'busy' | 'onDisconnect'>) {
   return (
     <button className="link-button" disabled={busy} onClick={onDisconnect}>
       Disconnect{status.displayName ? ` ${status.displayName}` : ''}

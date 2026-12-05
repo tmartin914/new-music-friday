@@ -77,6 +77,13 @@ public class User {
 		return unsubscribeToken;
 	}
 
+	public void updateSettings(String zip, int radiusMiles, boolean emailsEnabled) {
+		this.zip = zip;
+		this.radiusMiles = radiusMiles;
+		this.unsubscribed = !emailsEnabled;
+		this.updatedAt = Instant.now();
+	}
+
 	public void unsubscribeFromEmails() {
 		if (!unsubscribed) {
 			unsubscribed = true;

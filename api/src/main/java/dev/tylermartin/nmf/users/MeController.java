@@ -1,11 +1,14 @@
 package dev.tylermartin.nmf.users;
 
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,6 +26,14 @@ public class MeController {
 	@Operation(summary = "Current user", description = "Creates the user on first sign-in.")
 	public MeResponse me(JwtAuthenticationToken authentication) {
 		User user = userService.provision(authentication.getToken());
+		return MeResponse.from(user, roles(authentication));
+	}
+
+	@PutMapping("/settings")
+	@Operation(summary = "Update zip code, concert radius and weekly email preference")
+	public MeResponse updateSettings(JwtAuthenticationToken authentication,
+			@RequestBody @Valid SettingsRequest request) {
+		User user = userService.updateSettings(authentication.getToken(), request);
 		return MeResponse.from(user, roles(authentication));
 	}
 

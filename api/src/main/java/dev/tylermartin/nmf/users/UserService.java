@@ -1,5 +1,6 @@
 package dev.tylermartin.nmf.users;
 
+import dev.tylermartin.nmf.geo.ZipCodes;
 import dev.tylermartin.nmf.security.NmfSecurityProperties;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,10 +15,12 @@ public class UserService {
 
 	private final UserRepository users;
 	private final NmfSecurityProperties securityProperties;
+	private final ZipCodes zipCodes;
 
-	public UserService(UserRepository users, NmfSecurityProperties securityProperties) {
+	public UserService(UserRepository users, NmfSecurityProperties securityProperties, ZipCodes zipCodes) {
 		this.users = users;
 		this.securityProperties = securityProperties;
+		this.zipCodes = zipCodes;
 	}
 
 	public Optional<User> findByUnsubscribeToken(UUID token) {
@@ -31,6 +34,17 @@ public class UserService {
 			user.unsubscribeFromEmails();
 			return true;
 		}).orElse(false);
+	}
+
+	@Transactional
+	public User updateSettings(Jwt jwt, SettingsRequest request) {
+		String zip = request.zip() == null || request.zip().isBlank() ? null : request.zip();
+		if (zip != null && zipCodes.lookup(zip).isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown zip code " + zip);
+		}
+		User user = current(jwt);
+		user.updateSettings(zip, request.radiusMiles(), request.emailsEnabled());
+		return user;
 	}
 
 	/** The user for this token, provisioning them if this is their first request. */

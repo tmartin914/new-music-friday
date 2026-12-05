@@ -1,6 +1,7 @@
 package dev.tylermartin.nmf.jobs;
 
 import dev.tylermartin.nmf.artists.ArtistRepository;
+import dev.tylermartin.nmf.concerts.ConcertService;
 import dev.tylermartin.nmf.email.Mailer;
 import dev.tylermartin.nmf.email.WeeklyDigest;
 import dev.tylermartin.nmf.playlists.PlaylistService;
@@ -44,6 +45,7 @@ public class WeeklyJob {
 	private final UserRepository users;
 	private final ReleaseService releaseService;
 	private final PlaylistService playlists;
+	private final ConcertService concerts;
 	private final WeeklyDigest digest;
 	private final Mailer mailer;
 	private final JobsProperties properties;
@@ -51,8 +53,8 @@ public class WeeklyJob {
 	private final TaskExecutor executor;
 
 	public WeeklyJob(JobRunRepository jobRuns, EmailDeliveryRepository deliveries, ArtistRepository artists,
-			UserRepository users, ReleaseService releaseService, PlaylistService playlists, WeeklyDigest digest,
-			Mailer mailer, JobsProperties properties, Clock clock,
+			UserRepository users, ReleaseService releaseService, PlaylistService playlists, ConcertService concerts,
+			WeeklyDigest digest, Mailer mailer, JobsProperties properties, Clock clock,
 			@Qualifier("applicationTaskExecutor") TaskExecutor executor) {
 		this.jobRuns = jobRuns;
 		this.deliveries = deliveries;
@@ -60,6 +62,7 @@ public class WeeklyJob {
 		this.users = users;
 		this.releaseService = releaseService;
 		this.playlists = playlists;
+		this.concerts = concerts;
 		this.digest = digest;
 		this.mailer = mailer;
 		this.properties = properties;
@@ -91,7 +94,8 @@ public class WeeklyJob {
 		if (playlists.connectedUserIds().contains(user.getId())) {
 			buildPlaylist(user.getId(), runDate);
 		}
-		WeeklyDigest.Email email = digest.build(user, runDate, properties.emailLookbackDays(), playlistLink(user.getId()));
+		WeeklyDigest.Email email = digest.build(user, runDate, properties.emailLookbackDays(), playlistLink(user.getId()),
+				concertsFor(user));
 		mailer.send(new Mailer.Message(user.getEmail(), "[Test] " + email.subject(), email.html(), email.text(),
 				email.unsubscribeUrl()));
 		return email;
@@ -100,12 +104,12 @@ public class WeeklyJob {
 	/** Builds a newly connected user's playlist straight away rather than making them wait for Friday. */
 	@TransactionalEventListener
 	void onSpotifyConnected(SpotifyConnected event) {
-		if (playlists.tryLease(event.userId())) {
+		if (playlists.buildsEnabled(event.userId()) && playlists.tryLease(event.userId())) {
 			executor.execute(() -> buildWithLease(event.userId()));
 		}
 	}
 
-	/** Fetches a newly followed artist's recent releases so they show up before the next weekly run. */
+	/** Fetches a newly followed artist's recent releases (and shows) so they show up before the next weekly run. */
 	@EventListener
 	void onArtistFollowed(ArtistFollowed event) {
 		executor.execute(() -> artists.findById(event.artistId()).ifPresent(artist -> {
@@ -114,7 +118,21 @@ public class WeeklyJob {
 			if (refresh.artistFailures() > 0) {
 				log.info("Releases for newly followed {} will be fetched by the next weekly run", artist.getName());
 			}
+			if (concerts.isWanted()) {
+				concerts.refresh(List.of(artist));
+			}
 		}));
+	}
+
+	/** Shows aren't essential to the email, so a failure leaves them out rather than failing it. */
+	private List<ConcertService.Concert> concertsFor(User user) {
+		try {
+			return concerts.upcomingFor(user, true);
+		}
+		catch (RuntimeException e) {
+			log.warn("Could not look up shows for user {}", user.getId(), e);
+			return List.of();
+		}
 	}
 
 	/**
@@ -160,6 +178,14 @@ public class WeeklyJob {
 				throw new IllegalStateException("Could not fetch releases for any artist from Spotify");
 			}
 			playlistResult = buildPlaylists(runDate);
+			if (concerts.isWanted()) {
+				try {
+					concerts.refresh(artists.findAllWithSubscribers());
+				}
+				catch (RuntimeException e) {
+					log.warn("Concert refresh failed; emails will use the shows already stored", e);
+				}
+			}
 			int failedEmails = sendEmails(runId, runDate);
 			JobRun.Status status = failedEmails == 0 ? JobRun.Status.SUCCEEDED : JobRun.Status.FAILED;
 			String error = failedEmails == 0 ? null : failedEmails + " email(s) failed; retry the run to resend them";
@@ -219,12 +245,14 @@ public class WeeklyJob {
 			}
 			int releaseCount = 0;
 			try {
+				List<ConcertService.Concert> shows = concertsFor(user);
 				WeeklyDigest.Email email = digest.build(user, runDate, properties.emailLookbackDays(),
-						playlistLink(user.getId()));
+						playlistLink(user.getId()), shows);
 				releaseCount = email.releaseCount();
 				mailer.send(new Mailer.Message(user.getEmail(), email.subject(), email.html(), email.text(),
 						email.unsubscribeUrl()));
 				deliveries.record(runId, user.getId(), EmailDelivery.Status.SENT.name(), releaseCount, null);
+				markAnnounced(user, shows);
 			}
 			catch (RuntimeException e) {
 				failed++;
@@ -234,6 +262,15 @@ public class WeeklyJob {
 			}
 		}
 		return failed;
+	}
+
+	private void markAnnounced(User user, List<ConcertService.Concert> shows) {
+		try {
+			concerts.markAnnounced(user.getId(), shows);
+		}
+		catch (RuntimeException e) {
+			log.warn("Could not record shows emailed to user {}; next week's email may repeat them", user.getId(), e);
+		}
 	}
 
 	private void alertAdmin(LocalDate runDate, String error) {

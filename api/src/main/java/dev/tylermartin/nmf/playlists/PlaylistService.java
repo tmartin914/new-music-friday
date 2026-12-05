@@ -2,6 +2,8 @@ package dev.tylermartin.nmf.playlists;
 
 import dev.tylermartin.nmf.audit.AuditAction;
 import dev.tylermartin.nmf.audit.AuditLog;
+import dev.tylermartin.nmf.flags.Flag;
+import dev.tylermartin.nmf.flags.FlagService;
 import dev.tylermartin.nmf.releases.ReleaseService;
 import dev.tylermartin.nmf.spotify.SpotifyAuthorizationRevokedException;
 import dev.tylermartin.nmf.spotify.SpotifyUserClient;
@@ -55,22 +57,33 @@ public class PlaylistService {
 	private final ReleaseService releases;
 	private final TransactionTemplate transaction;
 	private final AuditLog audit;
+	private final FlagService flags;
 	private final Clock clock;
 
 	PlaylistService(SpotifyConnectionRepository connections, SpotifyUserClient client, TokenCipher cipher,
-			ReleaseService releases, TransactionTemplate transaction, AuditLog audit, Clock clock) {
+			ReleaseService releases, TransactionTemplate transaction, AuditLog audit, FlagService flags, Clock clock) {
 		this.connections = connections;
 		this.client = client;
 		this.cipher = cipher;
 		this.releases = releases;
 		this.transaction = transaction;
 		this.audit = audit;
+		this.flags = flags;
 		this.clock = clock;
 	}
 
 	/** Users whose playlists the weekly run should rebuild. */
 	public List<Long> connectedUserIds() {
-		return connections.findAllByNeedsReconnectFalseOrderByUserId().stream().map(SpotifyConnection::getUserId).toList();
+		return connections.findAllByNeedsReconnectFalseOrderByUserId()
+			.stream()
+			.map(SpotifyConnection::getUserId)
+			.filter(this::buildsEnabled)
+			.toList();
+	}
+
+	/** The {@code playlist-build} flag lets an admin pause playlist building, e.g. while Spotify is rate limiting. */
+	public boolean buildsEnabled(Long userId) {
+		return flags.isEnabled(Flag.PLAYLIST_BUILD, userId);
 	}
 
 	/** The user's last successfully built playlist, if any. */
@@ -105,6 +118,9 @@ public class PlaylistService {
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Connect Spotify first"));
 		if (connection.isNeedsReconnect()) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Reconnect Spotify first");
+		}
+		if (!buildsEnabled(userId)) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Playlist updates are paused right now");
 		}
 		if (!tryLease(userId)) {
 			throw new BuildInProgressException();

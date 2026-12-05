@@ -11,6 +11,36 @@ export type Me = {
   roles: string[]
 }
 
+/** Feature flag key to whether it's on for the current user. */
+export type Flags = Record<string, boolean>
+
+export type Settings = {
+  zip: string | null
+  radiusMiles: number
+  emailsEnabled: boolean
+}
+
+export type Concert = {
+  eventId: string
+  artistName: string
+  artistImageUrl: string | null
+  showName: string | null
+  url: string
+  date: string
+  time: string | null
+  venue: string
+  city: string | null
+  onsaleAt: string | null
+  distanceMiles: number
+}
+
+export type ConcertRefresh = {
+  artistsChecked: number
+  artistsOnTicketmaster: number
+  failures: number
+  concerts: number
+}
+
 export type Artist = {
   spotifyId: string
   name: string

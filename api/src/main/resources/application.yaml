@@ -49,6 +49,9 @@ nmf:
     redirect-uri: ${SPOTIFY_REDIRECT_URI:http://127.0.0.1:8080/spotify/callback}
     max-users: 5
     token-encryption-key: ${SPOTIFY_TOKEN_KEY}
+  ticketmaster:
+    api-key: ${TICKETMASTER_API_KEY:}
+    api-url: https://app.ticketmaster.com/discovery/v2
   mail:
     from: ${GMAIL_USER}
     from-name: New Music Friday

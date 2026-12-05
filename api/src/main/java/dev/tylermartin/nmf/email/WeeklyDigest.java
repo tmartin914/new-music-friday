@@ -2,12 +2,15 @@ package dev.tylermartin.nmf.email;
 
 import dev.tylermartin.nmf.AppProperties;
 import dev.tylermartin.nmf.artists.Artist;
+import dev.tylermartin.nmf.concerts.ConcertService;
 import dev.tylermartin.nmf.releases.Release;
 import dev.tylermartin.nmf.releases.ReleaseArtist;
 import dev.tylermartin.nmf.releases.ReleaseArtistRepository;
 import dev.tylermartin.nmf.releases.ReleaseType;
 import dev.tylermartin.nmf.users.User;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,6 +31,11 @@ public class WeeklyDigest {
 
 	private static final DateTimeFormatter RELEASE_DAY = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US);
 	private static final DateTimeFormatter PERIOD_DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US);
+	private static final DateTimeFormatter SHOW_MONTH = DateTimeFormatter.ofPattern("MMM", Locale.US);
+	private static final DateTimeFormatter SHOW_WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.US);
+	private static final DateTimeFormatter SHOW_TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
+	private static final DateTimeFormatter ONSALE = DateTimeFormatter.ofPattern("EEE, MMM d, h:mm a", Locale.US)
+		.withZone(ZoneId.of("America/New_York"));
 	private static final int SUBJECT_ARTISTS = 3;
 	private static final String FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
@@ -55,12 +63,19 @@ public class WeeklyDigest {
 	public record PlaylistLink(String url, int trackCount) {
 	}
 
+	public record ShowLine(String month, String day, String weekday, String artist, String showName, String details,
+			String onsaleNote, String url) {
+	}
+
 	/**
 	 * Releases dated after {@code runDate - lookbackDays} through {@code runDate}.
 	 * @param playlist null if the user has no playlist
+	 * @param concerts shows near the user to list, or empty
 	 */
 	@Transactional(readOnly = true)
-	public Email build(User user, LocalDate runDate, int lookbackDays, PlaylistLink playlist) {
+	public Email build(User user, LocalDate runDate, int lookbackDays, PlaylistLink playlist,
+			List<ConcertService.Concert> concerts) {
+		List<ShowLine> shows = concerts.stream().map(WeeklyDigest::show).toList();
 		List<ArtistCard> cards = cards(releaseArtists.findForUser(user.getId(), runDate.minusDays(lookbackDays), runDate));
 		int releaseCount = cards.stream().mapToInt(card -> card.releases().size()).sum();
 		String period = runDate.minusDays(lookbackDays - 1).format(PERIOD_DAY) + " – " + runDate.format(PERIOD_DAY);
@@ -78,10 +93,27 @@ public class WeeklyDigest {
 		context.setVariable("unsubscribeUrl", unsubscribeUrl);
 		context.setVariable("playlist", playlist);
 		context.setVariable("playlistNote", playlist == null ? null : playlistNote(playlist));
+		context.setVariable("shows", shows);
+		context.setVariable("showsNote", "Within " + user.getRadiusMiles() + " miles of " + user.getZip());
 		String html = templates.process("email/weekly", context);
 
-		return new Email(subject(cards), html, text(period, summary, cards, manageUrl, unsubscribeUrl, playlist),
+		return new Email(subject(cards), html, text(period, summary, cards, shows, manageUrl, unsubscribeUrl, playlist),
 				unsubscribeUrl, releaseCount);
+	}
+
+	private static ShowLine show(ConcertService.Concert concert) {
+		List<String> details = new ArrayList<>(List.of(concert.venue()));
+		if (concert.city() != null) {
+			details.add(concert.city());
+		}
+		if (concert.time() != null) {
+			details.add(concert.time().format(SHOW_TIME));
+		}
+		String onsaleNote = concert.onsaleAt() != null && concert.onsaleAt().isAfter(Instant.now())
+				? "Tickets on sale " + ONSALE.format(concert.onsaleAt()) + " ET" : null;
+		return new ShowLine(concert.date().format(SHOW_MONTH), String.valueOf(concert.date().getDayOfMonth()),
+				concert.date().format(SHOW_WEEKDAY), concert.artistName(), concert.showName(),
+				String.join(" · ", details), onsaleNote, concert.url());
 	}
 
 	private static String playlistNote(PlaylistLink playlist) {
@@ -137,8 +169,8 @@ public class WeeklyDigest {
 		return names.size() > SUBJECT_ARTISTS ? subject + " +" + (names.size() - SUBJECT_ARTISTS) + " more" : subject;
 	}
 
-	private static String text(String period, String summary, List<ArtistCard> cards, String manageUrl,
-			String unsubscribeUrl, PlaylistLink playlist) {
+	private static String text(String period, String summary, List<ArtistCard> cards, List<ShowLine> shows,
+			String manageUrl, String unsubscribeUrl, PlaylistLink playlist) {
 		var text = new StringBuilder("New Music Friday (").append(period).append("): ").append(summary).append('\n');
 		if (playlist != null) {
 			text.append(playlistNote(playlist)).append('\n').append(playlist.url()).append('\n');
@@ -151,6 +183,21 @@ public class WeeklyDigest {
 					text.append(" (with ").append(line.with()).append(')');
 				}
 				text.append(" – ").append(line.details()).append('\n').append("  ").append(line.url()).append('\n');
+			}
+		}
+		if (!shows.isEmpty()) {
+			text.append("\nShows near you\n");
+			for (ShowLine show : shows) {
+				text.append("  ").append(show.weekday()).append(' ').append(show.month()).append(' ').append(show.day())
+					.append(": ").append(show.artist());
+				if (show.showName() != null) {
+					text.append(" (").append(show.showName()).append(')');
+				}
+				text.append(" – ").append(show.details()).append('\n');
+				if (show.onsaleNote() != null) {
+					text.append("  ").append(show.onsaleNote()).append('\n');
+				}
+				text.append("  ").append(show.url()).append('\n');
 			}
 		}
 		text.append("\nManage your artists: ").append(manageUrl).append('\n');
