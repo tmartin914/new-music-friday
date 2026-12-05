@@ -21,6 +21,11 @@ nmf:
   security:
     claim-namespace: https://new-music-friday/
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  spotify:
+    client-id: ${SPOTIFY_CLIENT_ID}
+    client-secret: ${SPOTIFY_CLIENT_SECRET}
+    api-url: https://api.spotify.com/v1
+    accounts-url: https://accounts.spotify.com
 
 management:
   endpoints:

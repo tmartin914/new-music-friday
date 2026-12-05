@@ -18,6 +18,12 @@ public class UserService {
 		this.securityProperties = securityProperties;
 	}
 
+	/** The user for this token, provisioning them if this is their first request. */
+	@Transactional
+	public User current(Jwt jwt) {
+		return users.findByAuth0Sub(jwt.getSubject()).orElseGet(() -> provision(jwt));
+	}
+
 	/** Returns the user for this token, creating the row on first sign-in and syncing email/name from Auth0. */
 	@Transactional
 	public User provision(Jwt jwt) {

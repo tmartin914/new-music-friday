@@ -1,49 +1,54 @@
 import { useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
-import { apiGet, type Me } from './api'
+import { useApi, type Me } from './api'
+import Artists from './Artists'
+import ProfileMenu from './ProfileMenu'
+
+const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
 
 function App() {
-  const { isLoading, isAuthenticated, error, loginWithRedirect, logout, getAccessTokenSilently } = useAuth0()
+  const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
+  const api = useApi()
   const [me, setMe] = useState<Me | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isAuthenticated) return
-    const loadMe = async () => {
-      const token = await getAccessTokenSilently()
-      if (!token) throw new Error('No access token')
-      setMe(await apiGet<Me>('/me', token))
-    }
-    loadMe().catch((e: Error) => setApiError(e.message))
-  }, [isAuthenticated, getAccessTokenSilently])
+    api<Me>('/me')
+      .then(setMe)
+      .catch((e: Error) => setApiError(e.message))
+  }, [isAuthenticated, api])
 
-  if (isLoading) return <main>Loading…</main>
-  if (error) return <main>Sign-in failed: {error.message}</main>
+  if (isLoading) return <div className="centered muted">Loading…</div>
 
   if (!isAuthenticated) {
     return (
-      <main>
+      <div className="centered">
         <h1>New Music Friday</h1>
-        <p>New releases from the artists you follow, every Friday morning.</p>
-        <button onClick={() => loginWithRedirect()}>Sign in</button>
-      </main>
+        <p className="tagline">{TAGLINE}</p>
+        {error && <p className="error">Sign-in failed: {error.message}</p>}
+        <button className="primary" onClick={() => loginWithRedirect()}>
+          Sign in
+        </button>
+      </div>
     )
   }
 
   return (
-    <main>
-      <h1>New Music Friday</h1>
-      {apiError && <p role="alert">API error: {apiError}</p>}
-      {me && (
-        <>
-          <p>
-            Signed in as {me.name ?? me.email} ({me.roles.join(', ')})
-          </p>
-          <pre>{JSON.stringify(me, null, 2)}</pre>
-        </>
-      )}
-      <button onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}>Sign out</button>
-    </main>
+    <>
+      <nav className="topbar">
+        <ProfileMenu me={me} />
+      </nav>
+      <main>
+        <h1>New Music Friday</h1>
+        <div className="intro">
+          <p className="tagline">{TAGLINE}</p>
+          <p className="tagline">Only music released since last Friday</p>
+        </div>
+        {apiError && <p className="error">{apiError}</p>}
+        {me && <Artists />}
+      </main>
+    </>
   )
 }
 

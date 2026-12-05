@@ -45,7 +45,8 @@ Reuse the existing Spotify developer app from NewMusicFriday; add the live HTTPS
 None of these are secrets; the SPA is a public client with no secret.
 
 - Tenant / domain: `dev-cwcci2cjvb1wtc8w.us.auth0.com`
-- API "New Music Friday API": audience `https://api.new-music-friday`, RS256, 24h token lifetime
+- Tenant friendly name "New Music Friday" (shown on the login/consent screens instead of the tenant ID)
+- API "New Music Friday API": audience `https://api.new-music-friday`, RS256, 24h token lifetime, "allow skipping user consent" on (first-party app; Auth0 still shows consent on localhost)
 - SPA "New Music Friday Web": client ID `8Dt8GbZRbxIjreFATTo6INAe9AURYWww`; grants authorization code (PKCE) + refresh token only, implicit disabled; callback/logout/origins `http://localhost:5173` (add the Cloudflare Pages URL when deployed)
 - Role `admin` (`rol_k6XTqEcp9Avepar7`), assigned to Tyler (`google-oauth2|112625770087667836345`) on Dec 5. To grant it to someone else: `auth0 users search --query "email:\"<email>\""` then `auth0 users roles assign <user_id> --roles rol_k6XTqEcp9Avepar7`.
 - Action `add-roles-to-tokens` (post-login, deployed and bound): adds claim `https://new-music-friday/roles` (array of role names) to access and ID tokens, plus `https://new-music-friday/email` (only if verified) and `https://new-music-friday/name` to access tokens. Spring maps roles to `ROLE_ADMIN` etc.; `GET /me` uses email/name to create the user. Source: `auth0/post-login-action.js`.
