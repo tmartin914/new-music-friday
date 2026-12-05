@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
       name: 'new-music-friday',
       compatibilityDate: '2026-12-05',
       entrypoint,
+      workersDev: true,
+      // Per-version URLs would be public copies of the site that Auth0 and CORS don't allow anyway.
+      previewUrls: false,
       assets: {
         // Routing is hash-based, so every page is index.html.
         notFoundHandling: 'single-page-application',
