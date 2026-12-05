@@ -84,6 +84,65 @@ export type AccessOverview = {
   requests: AccessRequest[]
 }
 
+export type AdminUser = {
+  id: number
+  email: string
+  name: string | null
+  zip: string | null
+  radiusMiles: number
+  emailsEnabled: boolean
+  createdAt: string
+  artistCount: number
+  spotifyAccess: SpotifyAccess | null
+  spotifyConnected: boolean
+  needsReconnect: boolean
+  playlistUpdateLimit: number | null
+}
+
+export type AdminUsers = {
+  defaultPlaylistUpdateLimit: number
+  users: AdminUser[]
+}
+
+export type FlagState = {
+  key: string
+  description: string
+  enabled: boolean
+  /** User id to enabled. */
+  overrides: Record<string, boolean>
+}
+
+export type AuditEntry = {
+  id: number
+  at: string
+  action: string
+  actor: string | null
+  target: string | null
+  before: string | null
+  after: string | null
+}
+
+export type JobRun = {
+  id: number
+  runDate: string
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+  attempts: number
+  startedAt: string
+  finishedAt: string | null
+  artistsChecked: number
+  artistFailures: number
+  playlistsBuilt: number
+  playlistFailures: number
+  emailsSent: number
+  emailsFailed: number
+  error: string | null
+}
+
+export type SpotifyQuota = {
+  pauses: { endpoint: string; until: string; reason: string | null }[]
+  calls: { day: string; endpoint: string; calls: number; rateLimited: number }[]
+}
+
 export type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>
 
 export function useApi(): ApiRequest {

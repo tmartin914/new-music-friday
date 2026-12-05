@@ -172,6 +172,7 @@ function Connected({ status, busy, paused, onUpdate, onConnect, onDisconnect }: 
 }
 
 function allowanceText(status: SpotifyStatus): string {
+  if (status.updateLimit === 0) return 'Playlist updates are turned off for your account. It still updates every Friday.'
   if (status.updatesRemaining > 0) {
     return `${status.updatesRemaining} of ${status.updateLimit} updates left (each one comes back 24 hours after you use it)`
   }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useApi, type Flags, type Me } from './api'
-import AccessAdmin from './AccessAdmin'
+import AdminPage from './AdminPage'
 import Artists from './Artists'
 import ConcertsCard from './ConcertsCard'
 import ProfileMenu from './ProfileMenu'
@@ -31,6 +31,12 @@ function takeSpotifyOutcome(): string | null {
 
 const initialNotice = takeSpotifyOutcome()
 
+export type View = 'home' | 'admin'
+
+function viewFromHash(): View {
+  return window.location.hash === '#admin' ? 'admin' : 'home'
+}
+
 function App() {
   const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
   const api = useApi()
@@ -38,6 +44,13 @@ function App() {
   const [flags, setFlags] = useState<Flags>({})
   const [apiError, setApiError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(initialNotice)
+  const [view, setView] = useState<View>(viewFromHash)
+
+  useEffect(() => {
+    const onHashChange = () => setView(viewFromHash())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -48,6 +61,8 @@ function App() {
       })
       .catch((e: Error) => setApiError(e.message))
   }, [isAuthenticated, api])
+
+  const isAdminView = view === 'admin' && !!me?.roles.includes('ADMIN')
 
   if (isLoading) return <div className="centered muted">Loading…</div>
 
@@ -67,7 +82,7 @@ function App() {
   return (
     <>
       <nav className="topbar">
-        <ProfileMenu me={me} onNotice={setNotice} />
+        <ProfileMenu me={me} view={view} onNotice={setNotice} />
       </nav>
       {notice && (
         <div className="toast" role="status">
@@ -76,21 +91,31 @@ function App() {
         </div>
       )}
       <main>
-        <h1>New Music Friday</h1>
+        <h1>{isAdminView ? 'Admin' : 'New Music Friday'}</h1>
         <div className="intro">
-          <p className="tagline">{TAGLINE}</p>
-          <p className="tagline">Only music released since last Friday</p>
+          {isAdminView ? (
+            <a className="back-link" href="#">
+              Back to my artists
+            </a>
+          ) : (
+            <>
+              <p className="tagline">{TAGLINE}</p>
+              <p className="tagline">Only music released since last Friday</p>
+            </>
+          )}
         </div>
         {apiError && <p className="error">{apiError}</p>}
-        {me && (
-          <div className="stack">
-            <Artists />
-            {flags.concerts && <ConcertsCard me={me} onNotice={setNotice} />}
-            <SpotifyCard playlistsPaused={flags['playlist-build'] === false} onNotice={setNotice} />
-            <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
-            {me.roles.includes('ADMIN') && <AccessAdmin onNotice={setNotice} />}
-          </div>
-        )}
+        {me &&
+          (isAdminView ? (
+            <AdminPage onNotice={setNotice} />
+          ) : (
+            <div className="stack">
+              <Artists />
+              {flags.concerts && <ConcertsCard me={me} onNotice={setNotice} />}
+              <SpotifyCard playlistsPaused={flags['playlist-build'] === false} onNotice={setNotice} />
+              <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
+            </div>
+          ))}
       </main>
     </>
   )

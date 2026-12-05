@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useApi, type Me } from './api'
+import type { View } from './App'
 import { UserCircleIcon } from './icons'
 
 type TestEmailResult = { sentTo: string; subject: string; releaseCount: number }
 
-export default function ProfileMenu({ me, onNotice }: { me: Me | null; onNotice: (message: string) => void }) {
+type Props = {
+  me: Me | null
+  view: View
+  onNotice: (message: string) => void
+}
+
+export default function ProfileMenu({ me, view, onNotice }: Props) {
   const { logout } = useAuth0()
   const api = useApi()
   const [open, setOpen] = useState(false)
@@ -50,6 +57,17 @@ export default function ProfileMenu({ me, onNotice }: { me: Me | null; onNotice:
                 {isAdmin && ' · Admin'}
               </small>
             </div>
+          )}
+          {isAdmin && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                window.location.hash = view === 'admin' ? '' : 'admin'
+              }}
+            >
+              {view === 'admin' ? 'My Artists' : 'Admin'}
+            </button>
           )}
           {isAdmin && (
             <button role="menuitem" onClick={sendTestEmail} disabled={sending}>

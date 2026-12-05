@@ -565,6 +565,109 @@ main {
   color: #fff;
 }
 
+/* Admin page */
+
+.back-link {
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+.admin-page .card {
+  width: 960px;
+}
+
+.admin-page .card h2 {
+  margin-bottom: 0.5rem;
+}
+
+.admin-page .requests .toggle {
+  flex-shrink: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-bottom: 0.5rem;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.admin-table th {
+  padding: 6px 10px;
+  border-bottom: 2px solid var(--border);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f0f0f0;
+  vertical-align: top;
+}
+
+.admin-table td small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.admin-table select {
+  padding: 4px 6px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--row);
+}
+
+.badge.succeeded {
+  background: rgba(29, 185, 84, 0.15);
+  color: #127a37;
+}
+
+.badge.failed {
+  background: rgba(255, 68, 68, 0.12);
+  color: #c62828;
+}
+
+.badge.running {
+  background: rgba(255, 193, 7, 0.2);
+  color: #8a6d00;
+}
+
+.audit {
+  max-height: 520px;
+  overflow-y: auto;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.audit li {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.audit-change {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
 /* Toast */
 
 .toast {

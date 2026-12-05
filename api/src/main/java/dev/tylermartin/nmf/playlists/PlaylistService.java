@@ -12,9 +12,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
@@ -58,10 +60,12 @@ public class PlaylistService {
 	private final TransactionTemplate transaction;
 	private final AuditLog audit;
 	private final FlagService flags;
+	private final JdbcClient jdbc;
 	private final Clock clock;
 
 	PlaylistService(SpotifyConnectionRepository connections, SpotifyUserClient client, TokenCipher cipher,
-			ReleaseService releases, TransactionTemplate transaction, AuditLog audit, FlagService flags, Clock clock) {
+			ReleaseService releases, TransactionTemplate transaction, AuditLog audit, FlagService flags,
+			JdbcClient jdbc, Clock clock) {
 		this.connections = connections;
 		this.client = client;
 		this.cipher = cipher;
@@ -69,6 +73,7 @@ public class PlaylistService {
 		this.transaction = transaction;
 		this.audit = audit;
 		this.flags = flags;
+		this.jdbc = jdbc;
 		this.clock = clock;
 	}
 
@@ -100,12 +105,45 @@ public class PlaylistService {
 
 	/** How many more updates the user may request now. */
 	public Allowance manualUpdateAllowance(Long userId) {
+		int limit = updateLimitOverride(userId).orElse(MANUAL_UPDATES_PER_WINDOW);
 		List<Instant> recent = audit.timesSince(userId, AuditAction.PLAYLIST_UPDATE_REQUESTED,
 				clock.instant().minus(MANUAL_UPDATE_WINDOW));
-		int remaining = Math.max(0, MANUAL_UPDATES_PER_WINDOW - recent.size());
-		Instant nextAt = remaining > 0 ? null
-				: recent.get(recent.size() - MANUAL_UPDATES_PER_WINDOW).plus(MANUAL_UPDATE_WINDOW);
-		return new Allowance(MANUAL_UPDATES_PER_WINDOW, remaining, nextAt);
+		int remaining = Math.max(0, limit - recent.size());
+		Instant nextAt = remaining > 0 || limit == 0 ? null : recent.get(recent.size() - limit).plus(MANUAL_UPDATE_WINDOW);
+		return new Allowance(limit, remaining, nextAt);
+	}
+
+	public static int defaultUpdateLimit() {
+		return MANUAL_UPDATES_PER_WINDOW;
+	}
+
+	private Optional<Integer> updateLimitOverride(Long userId) {
+		return jdbc.sql("SELECT playlist_update_limit FROM users WHERE id = :id")
+			.param("id", userId)
+			.query((rs, row) -> (Integer) rs.getObject(1))
+			.optional();
+	}
+
+	/**
+	 * Overrides how many updates the user may request per 24 hours.
+	 * @param limit null to go back to the default
+	 */
+	public void setUpdateLimit(Long userId, Integer limit, Long adminId) {
+		transaction.executeWithoutResult(status -> {
+			Integer before = updateLimitOverride(userId).orElse(null);
+			int updated = jdbc.sql("UPDATE users SET playlist_update_limit = :limit, updated_at = now() WHERE id = :id")
+				.param("limit", limit)
+				.param("id", userId)
+				.update();
+			if (updated == 0) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No user " + userId);
+			}
+			audit.record(adminId, AuditAction.PLAYLIST_LIMIT_CHANGED, userId, limitState(before), limitState(limit));
+		});
+	}
+
+	private static Map<String, Object> limitState(Integer limit) {
+		return Map.of("playlistUpdateLimit", limit == null ? "default" : limit);
 	}
 
 	/**
@@ -129,8 +167,11 @@ public class PlaylistService {
 		if (allowance.remaining() == 0) {
 			releaseLease(userId);
 			long hours = Math.max(1, (Duration.between(clock.instant(), allowance.nextAt()).toMinutes() + 59) / 60);
+			if (allowance.limit() == 0) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Playlist updates are turned off for your account");
+			}
 			throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-					"You've used all " + MANUAL_UPDATES_PER_WINDOW + " playlist updates in the last 24 hours. Try again in "
+					"You've used all " + allowance.limit() + " playlist updates in the last 24 hours. Try again in "
 							+ (hours == 1 ? "an hour" : hours + " hours") + ".");
 		}
 		try {

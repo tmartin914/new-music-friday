@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -18,7 +19,31 @@ import org.springframework.stereotype.Component;
  * and never fail the Spotify call itself.
  */
 @Component
-class SpotifyQuota {
+public class SpotifyQuota {
+
+	public record Pause(String endpoint, Instant until, String reason) {
+	}
+
+	/** @param day UTC date */
+	public record DailyCalls(LocalDate day, String endpoint, int calls, int rateLimited) {
+	}
+
+	public List<Pause> activePauses() {
+		return jdbc.sql("SELECT endpoint, blocked_until, reason FROM spotify_rate_limits WHERE blocked_until > now() ORDER BY endpoint")
+			.query((rs, row) -> new Pause(rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getString(3)))
+			.list();
+	}
+
+	/** Per-endpoint call counts for the last {@code days} days, newest first. */
+	public List<DailyCalls> recentCalls(int days) {
+		return jdbc.sql("""
+				SELECT day, endpoint, calls, rate_limited FROM spotify_call_counts
+				WHERE day > :since ORDER BY day DESC, endpoint
+				""")
+			.param("since", LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(days))
+			.query((rs, row) -> new DailyCalls(rs.getDate(1).toLocalDate(), rs.getString(2), rs.getInt(3), rs.getInt(4)))
+			.list();
+	}
 
 	private static final Logger log = LoggerFactory.getLogger(SpotifyQuota.class);
 	private static final int MAX_REASON_LENGTH = 300;

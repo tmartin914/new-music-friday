@@ -27,6 +27,7 @@ Users can rebuild their playlist on demand ("Update Playlist"), limited to prote
 
 - 3 manual updates per user per rolling 24 hours (`PlaylistService.MANUAL_UPDATES_PER_WINDOW` / `MANUAL_UPDATE_WINDOW`), counted from `PLAYLIST_UPDATE_REQUESTED` audit entries.
 - Only the weekly run checks artists for new releases (skipping any checked within the last hour, so retries are cheap), plus a one-off check when someone follows a new artist. Connecting, "Update Playlist" and test emails rebuild from stored releases.
+- Admins can override the limit per user (0–50, or 0 to turn their manual updates off) from the Users table on the admin page (`users.playlist_update_limit`, audited as `PLAYLIST_LIMIT_CHANGED`).
 
 ### Spotify quotas (learned Dec 5)
 
@@ -87,7 +88,7 @@ None of these are secrets; the SPA is a public client with no secret.
 4. Weekly job + email.
 5. Access requests + Spotify connect + playlists.
 6. Feature flags, concerts, zip settings.
-7. Admin pages + audit log. Move the temporary Spotify access section here; add per-user limit overrides (see "Playlist update limits").
+7. Admin page (`#admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag overrides and playlist update limits), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
 8. Deploy: Render + Neon + Cloudflare Pages; point cron-job.org at it; retire the old GitHub Action whenever.
 9. Tests + CI.
 

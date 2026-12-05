@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useApi, type AccessOverview, type AccessRequest } from './api'
 
-/** Temporary admin section until the admin pages arrive (DESIGN.md step 7). */
 export default function AccessAdmin({ onNotice }: { onNotice: (message: string) => void }) {
   const api = useApi()
   const [overview, setOverview] = useState<AccessOverview | null>(null)
