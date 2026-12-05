@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -20,6 +22,8 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class SpotifyClient {
 
+	private static final int ALBUM_PAGE_SIZE = 10;
+	private static final int MAX_ALBUM_PAGES = 10;
 	private static final int MAX_ATTEMPTS = 3;
 	private static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(30);
 	private static final Duration TOKEN_EXPIRY_MARGIN = Duration.ofMinutes(1);
@@ -62,6 +66,34 @@ public class SpotifyClient {
 			}
 			throw e;
 		}
+	}
+
+	/**
+	 * Albums and singles (not "appears on") credited to the artist and released on or after {@code since}. Spotify
+	 * returns each group newest first, so paging stops at the first page with nothing recent.
+	 */
+	public List<SpotifyAlbum> albumsReleasedSince(String artistId, LocalDate since) {
+		List<SpotifyAlbum> albums = new ArrayList<>();
+		for (String group : List.of("album", "single")) {
+			for (int page = 0; page < MAX_ALBUM_PAGES; page++) {
+				int offset = page * ALBUM_PAGE_SIZE;
+				AlbumPage response = call(() -> api.get()
+					.uri("/artists/{id}/albums?include_groups={group}&market={market}&limit={limit}&offset={offset}",
+							artistId, group, properties.market(), ALBUM_PAGE_SIZE, offset)
+					.headers(headers -> headers.setBearerAuth(accessToken()))
+					.retrieve()
+					.body(AlbumPage.class));
+				List<SpotifyAlbum> recent = response.items()
+					.stream()
+					.filter(album -> !album.earliestReleaseDay().isBefore(since))
+					.toList();
+				recent.stream().filter(album -> album.creditPosition(artistId) >= 0).forEach(albums::add);
+				if (recent.isEmpty() || response.next() == null) {
+					break;
+				}
+			}
+		}
+		return albums;
 	}
 
 	/** Retries once after a 401 with a fresh token, and waits out short 429 rate limits. */
@@ -154,6 +186,9 @@ public class SpotifyClient {
 	}
 
 	private record ArtistPage(List<SpotifyArtist> items) {
+	}
+
+	private record AlbumPage(List<SpotifyAlbum> items, String next) {
 	}
 
 }

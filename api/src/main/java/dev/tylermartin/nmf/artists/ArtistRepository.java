@@ -1,5 +1,6 @@
 package dev.tylermartin.nmf.artists;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -9,6 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ArtistRepository extends JpaRepository<Artist, Long> {
 
 	Optional<Artist> findBySpotifyId(String spotifyId);
+
+	@Query("SELECT a FROM Artist a WHERE EXISTS (SELECT 1 FROM Subscription s WHERE s.artist = a) ORDER BY a.name")
+	List<Artist> findAllWithSubscribers();
+
+	@Query("SELECT s.artist FROM Subscription s WHERE s.user.id = :userId ORDER BY s.artist.name")
+	List<Artist> findAllForUser(Long userId);
 
 	@Transactional
 	@Modifying(clearAutomatically = true)

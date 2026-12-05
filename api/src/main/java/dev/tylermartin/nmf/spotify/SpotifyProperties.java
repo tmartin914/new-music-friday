@@ -10,5 +10,6 @@ public record SpotifyProperties(
 		@NotBlank String clientId,
 		@NotBlank String clientSecret,
 		@NotBlank String apiUrl,
-		@NotBlank String accountsUrl) {
+		@NotBlank String accountsUrl,
+		@NotBlank String market) {
 }

@@ -11,6 +11,7 @@ function App() {
   const api = useApi()
   const [me, setMe] = useState<Me | null>(null)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -37,8 +38,14 @@ function App() {
   return (
     <>
       <nav className="topbar">
-        <ProfileMenu me={me} />
+        <ProfileMenu me={me} onNotice={setNotice} />
       </nav>
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+          <button onClick={() => setNotice(null)}>Dismiss</button>
+        </div>
+      )}
       <main>
         <h1>New Music Friday</h1>
         <div className="intro">

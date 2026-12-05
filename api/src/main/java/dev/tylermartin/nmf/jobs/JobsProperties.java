@@ -1,0 +1,24 @@
+package dev.tylermartin.nmf.jobs;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.time.ZoneId;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * @param secret shared secret the scheduler sends in the {@code X-Job-Secret} header
+ * @param zone time zone that decides which day a run belongs to
+ * @param emailLookbackDays the email lists releases from this many days, ending on the run date
+ * @param releaseLookbackDays how far back to fetch and store releases (the playlist will use these)
+ */
+@Validated
+@ConfigurationProperties("nmf.jobs")
+public record JobsProperties(
+		@NotBlank @Size(min = 32) String secret,
+		@NotNull ZoneId zone,
+		@Positive int emailLookbackDays,
+		@Positive int releaseLookbackDays) {
+}

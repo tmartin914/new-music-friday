@@ -1,0 +1,75 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>New Music Friday</title>
+</head>
+<body style="margin:0;padding:0;background:#0b0b0b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0b0b">
+  <tr><td align="center" style="padding:24px 12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+
+      <tr><td th:style="|padding:28px 24px;border-radius:12px;background:#1db954;background-image:linear-gradient(135deg,#1db954,#127a37);font-family:${font}|">
+        <div style="color:#000;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.75" th:text="${period}">Nov 28 – Dec 4</div>
+        <div style="color:#000;font-size:28px;font-weight:800;padding:4px 0 6px">New Music Friday</div>
+        <div style="color:#000;font-size:15px;padding-bottom:18px" th:text="${summary}">3 new releases from 2 artists</div>
+        <a th:href="${manageUrl}" style="display:inline-block;background:#000;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px">Manage your artists</a>
+      </td></tr>
+
+      <tr th:if="${!cards.isEmpty()}"><td style="padding:16px 0 0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          <tr th:each="card : ${cards}"><td style="padding:0 0 12px">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#181818;border-radius:10px">
+              <tr><td style="padding:16px 18px">
+
+                <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+                  <td width="44" style="padding-right:12px;vertical-align:middle">
+                    <img th:if="${card.imageUrl() != null}" th:src="${card.imageUrl()}" width="44" height="44" alt=""
+                         style="display:block;width:44px;height:44px;border-radius:50%;object-fit:cover">
+                    <div th:if="${card.imageUrl() == null}" th:text="${card.initial()}"
+                         th:style="|width:44px;height:44px;border-radius:50%;background:#1db954;color:#000;font:700 18px/44px ${font};text-align:center|">A</div>
+                  </td>
+                  <td th:style="|vertical-align:middle;font-family:${font};font-size:17px;font-weight:700|">
+                    <a th:href="${card.spotifyUrl()}" th:text="${card.name()}" style="color:#fff;text-decoration:none">Artist</a>
+                  </td>
+                </tr></table>
+
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr th:each="release : ${card.releases()}">
+                    <td width="64" style="padding:10px 14px 0 0;vertical-align:top">
+                      <a th:href="${release.url()}">
+                        <img th:if="${release.imageUrl() != null}" th:src="${release.imageUrl()}" width="64" height="64" alt=""
+                             style="display:block;width:64px;height:64px;border-radius:6px">
+                        <div th:if="${release.imageUrl() == null}" style="width:64px;height:64px;border-radius:6px;background:#333"></div>
+                      </a>
+                    </td>
+                    <td th:style="|padding:10px 0 0;vertical-align:middle;font-family:${font}|">
+                      <a th:href="${release.url()}" th:text="${release.name()}" style="color:#fff;font-size:15px;font-weight:700;text-decoration:none">Release</a>
+                      <div th:if="${release.with() != null}" th:text="|with ${release.with()}|" style="color:#b3b3b3;font-size:13px;padding-top:2px">with Someone</div>
+                      <div style="color:#b3b3b3;font-size:13px;padding-top:2px">
+                        <span style="color:#1db954;font-weight:600" th:text="${release.type()}">Single</span>
+                        &middot; <span th:text="${release.details()}">Fri, Nov 27</span>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </td></tr>
+
+      <tr><td th:style="|padding:16px 4px 8px;font:12px/1.6 ${font};color:#8a8a8a;text-align:center|">
+        You're getting this because you follow artists on New Music Friday.<br>
+        <a th:href="${manageUrl}" style="color:#b3b3b3">Manage artists</a>
+        &nbsp;&middot;&nbsp;
+        <a th:href="${unsubscribeUrl}" style="color:#b3b3b3">Unsubscribe</a>
+      </td></tr>
+
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

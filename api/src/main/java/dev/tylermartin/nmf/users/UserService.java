@@ -1,6 +1,8 @@
 package dev.tylermartin.nmf.users;
 
 import dev.tylermartin.nmf.security.NmfSecurityProperties;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,19 @@ public class UserService {
 	public UserService(UserRepository users, NmfSecurityProperties securityProperties) {
 		this.users = users;
 		this.securityProperties = securityProperties;
+	}
+
+	public Optional<User> findByUnsubscribeToken(UUID token) {
+		return users.findByUnsubscribeToken(token);
+	}
+
+	/** Returns false if no user has this token. */
+	@Transactional
+	public boolean unsubscribeFromEmails(UUID token) {
+		return users.findByUnsubscribeToken(token).map(user -> {
+			user.unsubscribeFromEmails();
+			return true;
+		}).orElse(false);
 	}
 
 	/** The user for this token, provisioning them if this is their first request. */
