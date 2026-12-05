@@ -8,7 +8,9 @@ Read [DESIGN.md](DESIGN.md) first: it holds the decisions, constraints and build
 |---|---|
 | API tests (needs Docker) | `cd api && ./mvnw test` |
 | Run the API (starts Postgres via `compose.yaml`) | `cd api && ./mvnw spring-boot:run` |
-| Web lint / build | `cd web && npm run lint && npm run build` (Node 24, `nvm use`) |
+| Web dev server (Cloudflare Worker + Vite) | `cd web && npm run dev` (Node 24, `nvm use`) |
+| Web lint / build | `cd web && npm run lint && npm run build` |
+| Deploy web + weekly schedule | `cd web && npm run deploy` (needs `cf auth login` and `web/.env.production`) |
 | Production image | `cd api && docker build -t nmf-api .` |
 | Local database | `cd api && docker compose exec -T postgres psql -U nmf -d nmf` |
 
@@ -22,6 +24,7 @@ Done means: `./mvnw test` passes, web lint and build are clean, and `DESIGN.md` 
 - **Spotify quota is scarce and shared.** Development-mode Spotify apps have small, undocumented per-endpoint daily quotas; "Get Artist's Albums" locks out for about 24 hours after roughly 80 calls. Don't trigger the weekly run, release refreshes or bulk follows to test something; use the integration tests (Spotify points at an unreachable address there). Check `spotify_rate_limits` before calling Spotify by hand.
 - **Ticketmaster puts its API key in the URL.** Never log request URLs or wrap its exceptions with a cause that carries one.
 - **Schema changes are new Flyway migrations** (`api/src/main/resources/db/migration/V<n>__name.sql`). Never edit an applied one; Hibernate only validates.
+- **Cloudflare uses the `cf` CLI** (`web/cloudflare.config.ts`); don't add a Wrangler config. Wrangler only for what `cf` lacks yet (`npx wrangler secret put`, `npx wrangler tail`).
 - **Don't run Python** (owner preference). Use the shell, Java or Node.
 
 ## Conventions

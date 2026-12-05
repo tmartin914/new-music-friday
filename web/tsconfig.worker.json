@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
+    "types": []
+  },
+  // Runtime and binding types generated from cloudflare.config.ts by `cf workers types`.
+  "include": ["worker", ".cloudflare/types/index.d.ts"]
+}
