@@ -35,8 +35,9 @@ services:
         sync: false
       - key: SPOTIFY_CLIENT_SECRET
         sync: false
+      # Render generates both as random base64 256-bit values: fresh for production and never copied around.
       - key: SPOTIFY_TOKEN_KEY
-        sync: false
+        generateValue: true
       - key: TICKETMASTER_API_KEY
         sync: false
       - key: GMAIL_USER
@@ -46,4 +47,4 @@ services:
       - key: ADMIN_EMAIL
         sync: false
       - key: JOBS_SECRET
-        sync: false
+        generateValue: true
