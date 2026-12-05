@@ -1,6 +1,7 @@
 package dev.tylermartin.nmf.playlists;
 
 import dev.tylermartin.nmf.access.AccessService;
+import dev.tylermartin.nmf.security.Roles;
 import dev.tylermartin.nmf.users.User;
 import dev.tylermartin.nmf.users.UserService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -9,6 +10,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,14 +41,14 @@ public class SpotifyController {
 
 	/**
 	 * @param updating whether a playlist build is running
-	 * @param updateLimit how many updates the user may request per rolling 24 hours
-	 * @param updatesRemaining how many of those are available now
+	 * @param updateLimit how many updates the user may request per rolling 24 hours; null if unlimited
+	 * @param updatesRemaining how many of those are available now; null if unlimited
 	 * @param nextUpdateAt when the next update frees up if none remain, otherwise null
 	 * @param lastError why the last playlist build failed, if it did
 	 */
 	public record SpotifyStatus(AccessService.UserAccess access, boolean connected, boolean needsReconnect,
 			String displayName, String playlistUrl, Integer playlistTrackCount, Instant playlistBuiltAt,
-			boolean updating, int updateLimit, int updatesRemaining, Instant nextUpdateAt, String lastError) {
+			boolean updating, Integer updateLimit, Integer updatesRemaining, Instant nextUpdateAt, String lastError) {
 	}
 
 	public record ConnectResponse(String url) {
@@ -54,15 +56,15 @@ public class SpotifyController {
 
 	@GetMapping("/me/spotify")
 	@Operation(summary = "Spotify access and connection status")
-	public SpotifyStatus status(@AuthenticationPrincipal Jwt jwt) {
+	public SpotifyStatus status(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
 		User user = userService.current(jwt);
 		var accessStatus = access.accessFor(user.getId());
 		Instant now = clock.instant();
 		return connections.findById(user.getId()).map(c -> {
-			PlaylistService.Allowance allowance = playlists.manualUpdateAllowance(user.getId());
+			var allowance = playlists.manualUpdateAllowance(user.getId(), Roles.isAdmin(authentication));
 			return new SpotifyStatus(accessStatus, true, c.isNeedsReconnect(), c.getDisplayName(), c.getPlaylistUrl(),
 					c.getPlaylistTrackCount(), c.getPlaylistBuiltAt(), PlaylistService.isBuilding(c, now),
-					allowance.limit(), allowance.remaining(), allowance.nextAt(), c.getLastError());
+					allowance.max(), allowance.remaining(), allowance.nextAt(), c.getLastError());
 		}).orElseGet(() -> new SpotifyStatus(accessStatus, false, false, null, null, null, null, false, 0, 0, null, null));
 	}
 

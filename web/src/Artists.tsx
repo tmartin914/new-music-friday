@@ -35,7 +35,11 @@ export default function Artists() {
     let cancelled = false
     const timer = setTimeout(() => {
       api<Artist[]>(`/artists/search?q=${encodeURIComponent(q)}`)
-        .then((found) => !cancelled && setResults(found))
+        .then((found) => {
+          if (cancelled) return
+          setResults(found)
+          setError(null)
+        })
         .catch((e: Error) => !cancelled && setError(e.message))
     }, SEARCH_DEBOUNCE_MS)
     return () => {

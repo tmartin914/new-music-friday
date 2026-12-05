@@ -61,8 +61,9 @@ export type SpotifyStatus = {
   playlistTrackCount: number | null
   playlistBuiltAt: string | null
   updating: boolean
-  updateLimit: number
-  updatesRemaining: number
+  /** null: unlimited */
+  updateLimit: number | null
+  updatesRemaining: number | null
   nextUpdateAt: string | null
   lastError: string | null
 }
@@ -96,12 +97,19 @@ export type AdminUser = {
   spotifyAccess: SpotifyAccess | null
   spotifyConnected: boolean
   needsReconnect: boolean
-  playlistUpdateLimit: number | null
+}
+
+export type LimitInfo = {
+  key: string
+  description: string
+  defaultMax: number
 }
 
 export type AdminUsers = {
-  defaultPlaylistUpdateLimit: number
+  limits: LimitInfo[]
   users: AdminUser[]
+  /** By user id, then limit key; null means unlimited. Admins are always unlimited. */
+  limitOverrides: Record<number, Record<string, number | null>>
 }
 
 export type FlagState = {

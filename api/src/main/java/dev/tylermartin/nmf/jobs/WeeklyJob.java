@@ -1,6 +1,8 @@
 package dev.tylermartin.nmf.jobs;
 
 import dev.tylermartin.nmf.artists.ArtistRepository;
+import dev.tylermartin.nmf.artists.ArtistSearchCache;
+import dev.tylermartin.nmf.limits.UsageLimits;
 import dev.tylermartin.nmf.concerts.ConcertService;
 import dev.tylermartin.nmf.email.Mailer;
 import dev.tylermartin.nmf.email.WeeklyDigest;
@@ -51,11 +53,16 @@ public class WeeklyJob {
 	private final JobsProperties properties;
 	private final Clock clock;
 	private final TaskExecutor executor;
+	private final UsageLimits limits;
+	private final ArtistSearchCache searchCache;
 
 	public WeeklyJob(JobRunRepository jobRuns, EmailDeliveryRepository deliveries, ArtistRepository artists,
 			UserRepository users, ReleaseService releaseService, PlaylistService playlists, ConcertService concerts,
 			WeeklyDigest digest, Mailer mailer, JobsProperties properties, Clock clock,
-			@Qualifier("applicationTaskExecutor") TaskExecutor executor) {
+			@Qualifier("applicationTaskExecutor") TaskExecutor executor, UsageLimits limits,
+			ArtistSearchCache searchCache) {
+		this.limits = limits;
+		this.searchCache = searchCache;
 		this.jobRuns = jobRuns;
 		this.deliveries = deliveries;
 		this.artists = artists;
@@ -139,8 +146,8 @@ public class WeeklyJob {
 	 * Starts rebuilding a user's playlist in the background at their request. Throws if they rebuilt it within the
 	 * cooldown or a build is already running.
 	 */
-	public void updatePlaylistNow(User user) {
-		playlists.startManualBuild(user.getId());
+	public void updatePlaylistNow(User user, boolean admin) {
+		playlists.startManualBuild(user.getId(), admin);
 		executor.execute(() -> buildWithLease(user.getId()));
 	}
 
@@ -159,6 +166,15 @@ public class WeeklyJob {
 		}
 		finally {
 			playlists.releaseLease(userId);
+		}
+	}
+
+	private void pruneHousekeeping() {
+		try {
+			log.info("Pruned {} usage events and {} cached searches", limits.prune(), searchCache.prune());
+		}
+		catch (RuntimeException e) {
+			log.warn("Pruning usage events and cached searches failed", e);
 		}
 	}
 
@@ -196,6 +212,7 @@ public class WeeklyJob {
 			if (status == JobRun.Status.FAILED) {
 				alertAdmin(runDate, error);
 			}
+			pruneHousekeeping();
 		}
 		catch (RuntimeException e) {
 			log.error("Weekly run {} failed", runId, e);

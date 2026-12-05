@@ -1,12 +1,14 @@
 package dev.tylermartin.nmf.subscriptions;
 
 import dev.tylermartin.nmf.artists.SpotifyIds;
+import dev.tylermartin.nmf.security.Roles;
 import dev.tylermartin.nmf.users.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,10 +40,12 @@ public class SubscriptionController {
 	}
 
 	@PutMapping("/{spotifyArtistId}")
-	@Operation(summary = "Subscribe to an artist", description = "Idempotent.")
-	public SubscriptionResponse subscribe(@AuthenticationPrincipal Jwt jwt,
+	@Operation(summary = "Subscribe to an artist",
+			description = "Idempotent. New follows are limited per user (default 20 per 24 hours; admins unlimited); "
+					+ "429 when none remain.")
+	public SubscriptionResponse subscribe(@AuthenticationPrincipal Jwt jwt, Authentication authentication,
 			@PathVariable @Pattern(regexp = SpotifyIds.PATTERN) String spotifyArtistId) {
-		return subscriptionService.subscribe(userService.current(jwt), spotifyArtistId);
+		return subscriptionService.subscribe(userService.current(jwt), spotifyArtistId, Roles.isAdmin(authentication));
 	}
 
 	@DeleteMapping("/{spotifyArtistId}")

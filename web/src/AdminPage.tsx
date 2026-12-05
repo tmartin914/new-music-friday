@@ -4,6 +4,7 @@ import {
   type AdminUser,
   type AdminUsers,
   type AuditEntry,
+  type LimitInfo,
   type FlagState,
   type JobRun,
   type SpotifyQuota,
@@ -82,14 +83,16 @@ function UsersAndFlags({ onNotice }: NoticeProps) {
       `${flag.key} for ${user.email}: ${value}`,
     )
 
-  const setLimit = (user: AdminUser, value: string) =>
+  const setLimit = (limit: LimitInfo, user: AdminUser, value: string) =>
     change(
       () =>
-        api(`/admin/users/${user.id}/playlist-limit`, {
-          method: 'PUT',
-          body: { limit: value === 'default' ? null : Number(value) },
-        }),
-      `Playlist update limit for ${user.email}: ${value}`,
+        value === 'default'
+          ? api(`/admin/users/${user.id}/limits/${limit.key}`, { method: 'DELETE' })
+          : api(`/admin/users/${user.id}/limits/${limit.key}`, {
+              method: 'PUT',
+              body: { max: value === 'unlimited' ? null : Number(value) },
+            }),
+      `${limit.description} for ${user.email}: ${value}`,
     )
 
   if (!users || !flags) return error ? <p className="error">{error}</p> : null
@@ -128,8 +131,8 @@ function UsersAndFlags({ onNotice }: NoticeProps) {
       <div className="card admin-card">
         <h2>Users</h2>
         <p className="muted slots">
-          {users.users.length} user{users.users.length === 1 ? '' : 's'}. Playlist updates default to{' '}
-          {users.defaultPlaylistUpdateLimit} per 24 hours.
+          {users.users.length} user{users.users.length === 1 ? '' : 's'}. Limits apply to everyone without an override;
+          admins are never limited.
         </p>
         <div className="table-scroll">
           <table className="admin-table">
@@ -140,7 +143,11 @@ function UsersAndFlags({ onNotice }: NoticeProps) {
                 <th>Email</th>
                 <th>Zip</th>
                 <th>Spotify</th>
-                <th>Updates per Day</th>
+                {users.limits.map((limit) => (
+                  <th key={limit.key} title={limit.description}>
+                    {limit.key}
+                  </th>
+                ))}
                 {flags.map((flag) => (
                   <th key={flag.key}>{flag.key}</th>
                 ))}
@@ -159,20 +166,28 @@ function UsersAndFlags({ onNotice }: NoticeProps) {
                   <td>{user.emailsEnabled ? 'On' : 'Off'}</td>
                   <td>{user.zip ? `${user.zip} (${user.radiusMiles} mi)` : '—'}</td>
                   <td>{spotifyLabel(user)}</td>
-                  <td>
-                    <select
-                      value={user.playlistUpdateLimit ?? 'default'}
-                      disabled={busy}
-                      onChange={(e) => setLimit(user, e.target.value)}
-                    >
-                      <option value="default">Default ({users.defaultPlaylistUpdateLimit})</option>
-                      {[0, 1, 2, 3, 5, 10, 20].map((n) => (
-                        <option key={n} value={n}>
-                          {n === 0 ? 'None' : n}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+                  {users.limits.map((limit) => {
+                    const overrides = users.limitOverrides[user.id] ?? {}
+                    const value = !(limit.key in overrides)
+                      ? 'default'
+                      : overrides[limit.key] === null
+                        ? 'unlimited'
+                        : String(overrides[limit.key])
+                    const choices = limitChoices(limit.defaultMax, value)
+                    return (
+                      <td key={limit.key}>
+                        <select value={value} disabled={busy} onChange={(e) => setLimit(limit, user, e.target.value)}>
+                          <option value="default">Default ({limit.defaultMax})</option>
+                          <option value="unlimited">Unlimited</option>
+                          {choices.map((n) => (
+                            <option key={n} value={n}>
+                              {n === 0 ? 'None' : n}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )
+                  })}
                   {flags.map((flag) => {
                     const override = flag.overrides[user.id]
                     return (
@@ -197,6 +212,14 @@ function UsersAndFlags({ onNotice }: NoticeProps) {
       </div>
     </>
   )
+}
+
+/** None, fractions and multiples of the default, plus the current override if it's something else. */
+function limitChoices(defaultMax: number, current: string): number[] {
+  const choices = new Set([0, 1, Math.ceil(defaultMax / 2), defaultMax * 2, defaultMax * 5])
+  const currentMax = Number(current)
+  if (Number.isInteger(currentMax)) choices.add(currentMax)
+  return [...choices].sort((a, b) => a - b)
 }
 
 function spotifyLabel(user: AdminUser): string {

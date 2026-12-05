@@ -2,6 +2,8 @@ package dev.tylermartin.nmf.subscriptions;
 
 import dev.tylermartin.nmf.artists.Artist;
 import dev.tylermartin.nmf.artists.ArtistService;
+import dev.tylermartin.nmf.limits.Limit;
+import dev.tylermartin.nmf.limits.UsageLimits;
 import dev.tylermartin.nmf.users.User;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -20,12 +22,14 @@ public class SubscriptionService {
 	private final SubscriptionRepository subscriptions;
 	private final ArtistService artistService;
 	private final ApplicationEventPublisher events;
+	private final UsageLimits limits;
 
 	public SubscriptionService(SubscriptionRepository subscriptions, ArtistService artistService,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, UsageLimits limits) {
 		this.subscriptions = subscriptions;
 		this.artistService = artistService;
 		this.events = events;
+		this.limits = limits;
 	}
 
 	@Transactional(readOnly = true)
@@ -33,11 +37,24 @@ public class SubscriptionService {
 		return subscriptions.findAllForUser(user.getId()).stream().map(SubscriptionResponse::from).toList();
 	}
 
-	/** Idempotent: subscribing twice is a no-op. */
-	public SubscriptionResponse subscribe(User user, String spotifyArtistId) {
+	/**
+	 * Idempotent: subscribing twice is a no-op. A new follow counts against the user's limit because it triggers
+	 * Spotify calls for the artist's releases; the limit is checked before any Spotify call.
+	 */
+	public SubscriptionResponse subscribe(User user, String spotifyArtistId, boolean admin) {
+		Optional<SubscriptionResponse> existing = artistService.findStored(spotifyArtistId)
+			.flatMap(artist -> subscriptions.findForUser(user.getId(), artist.getId()))
+			.map(SubscriptionResponse::from);
+		if (existing.isPresent()) {
+			return existing.get();
+		}
+		limits.check(user.getId(), admin, Limit.ARTIST_FOLLOW);
 		Artist artist = artistService.findOrFetch(spotifyArtistId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown Spotify artist " + spotifyArtistId));
 		if (subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0) {
+			if (!admin) {
+				limits.record(user.getId(), Limit.ARTIST_FOLLOW);
+			}
 			events.publishEvent(new ArtistFollowed(user.getId(), artist.getId()));
 		}
 		return subscriptions.findForUser(user.getId(), artist.getId()).map(SubscriptionResponse::from).orElseThrow();

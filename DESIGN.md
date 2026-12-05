@@ -21,13 +21,22 @@ Spotify development mode allows only a small allowlist of connected users (5 as 
 4. Remove: app deletes their tokens, stops their playlist, frees the slot, reminds Tyler to remove them in the dashboard. User drops back to email-only.
 5. All of it goes to the audit log.
 
-### Playlist update limits
+### Usage limits
 
-Users can rebuild their playlist on demand ("Update Playlist"), limited to protect the app's shared Spotify rate limit. Current defaults are constants in code:
+The whole app shares one Spotify quota, so actions that spend it are limited per user, with defaults sized for many users and overrides for individuals. Admins are never limited (checked from the token role), so the owner can use the app freely while it has one real user. Defined in `limits/Limit`:
 
-- 3 manual updates per user per rolling 24 hours (`PlaylistService.MANUAL_UPDATES_PER_WINDOW` / `MANUAL_UPDATE_WINDOW`), counted from `PLAYLIST_UPDATE_REQUESTED` audit entries.
+| Key | Default | Window | Spends |
+|---|---|---|---|
+| `artist-search` | 30 | 1 minute | 1 search call (only on a cache miss) |
+| `artist-follow` | 20 | 24 hours | a release lookup for the new artist, plus weekly checks after that |
+| `playlist-update` | 3 | 24 hours | playlist writes for the user |
+
+- Rolling windows: each use is a row in `usage_events`, so a use frees up exactly one window after it happened. `consume` checks and records under a per-user advisory lock so parallel requests can't both take the last one. 429 with "try again in …" when none remain; 403 when an override is 0.
+- Overrides in `limit_overrides` (user, limit key, `max_uses`; null = unlimited), set from the admin users table via `PUT/DELETE /admin/users/{id}/limits/{key}`, audited as `LIMIT_OVERRIDE_CHANGED`.
+- Artist search results are cached in Postgres for 24 hours by normalized query (`artist_search_cache`); the host sleeps and restarts, so an in-memory cache would rarely be warm. Cached searches are free. Refollowing an artist you already follow is free; importing from Spotify isn't limited (it's a one-off and already gated by Spotify access).
+- The weekly run deletes usage older than the longest window and expired cache entries.
+- The weekly cost scales with distinct followed artists, not users: each artist is checked once per run however many people follow them. The per-endpoint Spotify pause (below) applies to everyone, admins included, because it's Spotify's limit, not ours.
 - Only the weekly run checks artists for new releases (skipping any checked within the last hour, so retries are cheap), plus a one-off check when someone follows a new artist. Connecting, "Update Playlist" and test emails rebuild from stored releases.
-- Admins can override the limit per user (0–50, or 0 to turn their manual updates off) from the Users table on the admin page (`users.playlist_update_limit`, audited as `PLAYLIST_LIMIT_CHANGED`).
 
 ### Spotify quotas (learned Dec 5)
 
@@ -38,7 +47,7 @@ Spotify enforces separate, undocumented daily quotas per endpoint for developmen
 - The albums lookup costs 2 calls per artist (albums, then singles), so a weekly run for 58 artists needs ~116+. If the quota can't cover that, options: move to the older Spotify app (which handles it today) and retire the old GitHub Action, or spread checks across days.
 - One build per user at a time (`spotify_connections.build_started_at` lease, 10 minutes).
 
-**Admin panel (step 7):** per-user overrides of these limits, e.g. raise or remove the daily update cap for a user, or grant a one-off extra update. Likely a nullable `manual_updates_per_day` override per user (null = default), edited from the user's admin page and written to the audit log; the global default could move to config or a feature-flag-style setting. The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist.
+The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist. Spreading release checks across the week doesn't work: releases drop Friday at midnight, so the check has to happen Friday.
 
 Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate from the old NewMusicFriday app, so it has its own user allowlist). Redirect URI `http://127.0.0.1:8080/spotify/callback` (Spotify rejects `localhost`); add the live HTTPS one when deployed.
 
@@ -57,7 +66,7 @@ Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate f
 
 ## Tables
 
-`users` (auth0 sub, email, name, zip, radius_miles, unsubscribed) · `artists` · `subscriptions` · `releases` (spotify album id, artist, type, release date, first_seen_at) · `spotify_connections` (user, encrypted refresh token, playlist id, connected_at) · `access_requests` (user, status pending/approved/denied/revoked, decided_by, decided_at) · `job_runs` · `email_deliveries` · `feature_flags` · `flag_overrides` · `audit_log` (actor, action, target, before, after, at) · concert tracking (artist's Ticketmaster match + shows already emailed per user).
+`users` (auth0 sub, email, name, zip, radius_miles, unsubscribed) · `artists` · `subscriptions` · `releases` (spotify album id, artist, type, release date, first_seen_at) · `spotify_connections` (user, encrypted refresh token, playlist id, connected_at) · `access_requests` (user, status pending/approved/denied/revoked, decided_by, decided_at) · `job_runs` · `email_deliveries` · `feature_flags` · `flag_overrides` · `limit_overrides` · `usage_events` · `artist_search_cache` · `audit_log` (actor, action, target, before, after, at) · concert tracking (artist's Ticketmaster match + shows already emailed per user).
 
 ## Auth0 config (created Dec 5)
 
@@ -89,7 +98,7 @@ None of these are secrets; the SPA is a public client with no secret.
 4. Weekly job + email.
 5. Access requests + Spotify connect + playlists.
 6. Feature flags, concerts, zip settings.
-7. Admin page (`#admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag overrides and playlist update limits), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
+7. Admin page (`#admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag and usage limit overrides), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
 8. Deploy: Render + Neon + Cloudflare Pages; point cron-job.org at it; retire the old GitHub Action whenever.
 9. Tests + CI.
 

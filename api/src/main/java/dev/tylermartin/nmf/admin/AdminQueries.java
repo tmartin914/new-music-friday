@@ -16,13 +16,9 @@ import org.springframework.stereotype.Component;
 @Component
 class AdminQueries {
 
-	/**
-	 * @param spotifyAccess latest access request status, or null if they never asked
-	 * @param playlistUpdateLimit admin override, or null for the default
-	 */
+	/** @param spotifyAccess latest access request status, or null if they never asked */
 	public record UserRow(Long id, String email, String name, String zip, int radiusMiles, boolean emailsEnabled,
-			Instant createdAt, int artistCount, String spotifyAccess, boolean spotifyConnected, boolean needsReconnect,
-			Integer playlistUpdateLimit) {
+			Instant createdAt, int artistCount, String spotifyAccess, boolean spotifyConnected, boolean needsReconnect) {
 	}
 
 	public record AuditRow(Long id, Instant at, String action, String actor, String target, String before, String after) {
@@ -41,7 +37,7 @@ class AdminQueries {
 
 	List<UserRow> users() {
 		return jdbc.sql("""
-				SELECT u.id, u.email, u.name, u.zip, u.radius_miles, u.unsubscribed, u.created_at, u.playlist_update_limit,
+				SELECT u.id, u.email, u.name, u.zip, u.radius_miles, u.unsubscribed, u.created_at,
 				       (SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id) AS artist_count,
 				       (SELECT ar.status FROM access_requests ar WHERE ar.user_id = u.id ORDER BY ar.id DESC LIMIT 1)
 				           AS spotify_access,
@@ -54,8 +50,7 @@ class AdminQueries {
 			.query((rs, row) -> new UserRow(rs.getLong("id"), rs.getString("email"), rs.getString("name"),
 					rs.getString("zip"), rs.getInt("radius_miles"), !rs.getBoolean("unsubscribed"),
 					instant(rs, "created_at"), rs.getInt("artist_count"), rs.getString("spotify_access"),
-					rs.getBoolean("spotify_connected"), rs.getBoolean("needs_reconnect"),
-					(Integer) rs.getObject("playlist_update_limit")))
+					rs.getBoolean("spotify_connected"), rs.getBoolean("needs_reconnect")))
 			.list();
 	}
 
