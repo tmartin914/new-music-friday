@@ -1,7 +1,39 @@
+# Render + Neon. The database comes from SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD.
 spring:
   docker:
     compose:
       enabled: false
+  datasource:
+    hikari:
+      # One small instance; Neon's free compute allows far more connections than this.
+      maximum-pool-size: 5
+      # Lets idle connections close so Neon can scale to zero between requests.
+      minimum-idle: 0
+      idle-timeout: 120000
+      max-lifetime: 600000
+      # Covers Neon waking from scale-to-zero.
+      connection-timeout: 15000
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  # Render routes to $PORT.
+  port: ${PORT:8080}
+  # Render terminates TLS; trust its X-Forwarded-* headers so redirects and links use https.
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 logging:
   structured:

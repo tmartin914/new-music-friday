@@ -20,6 +20,8 @@ jobs:
           cache: maven
       # Integration tests start Postgres with Testcontainers; the runner's Docker is enough.
       - run: ./mvnw -B verify
+      # Render deploys only when CI passes, so make sure the image it builds still builds.
+      - run: docker build -t nmf-api .
 
   web:
     runs-on: ubuntu-latest

@@ -1,0 +1,49 @@
+# Render Blueprint for the API. Secrets are marked sync: false, so Render asks for them when the Blueprint is created.
+services:
+  - type: web
+    name: nmf-api
+    runtime: docker
+    plan: free
+    region: ohio
+    # Builds api/Dockerfile; changes outside api/ don't redeploy.
+    rootDir: api
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # Neon > Connect: the direct (non-pooler) host, as jdbc:postgresql://<host>/<db>?sslmode=require
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: WEB_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: SPOTIFY_REDIRECT_URI
+        sync: false
+      - key: AUTH0_DOMAIN
+        sync: false
+      - key: AUTH0_AUDIENCE
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: SPOTIFY_TOKEN_KEY
+        sync: false
+      - key: TICKETMASTER_API_KEY
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: JOBS_SECRET
+        sync: false
