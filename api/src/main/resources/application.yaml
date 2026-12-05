@@ -63,6 +63,10 @@ nmf:
     release-lookback-days: 30
 
 management:
+  health:
+    # The platform restarts the app when health is DOWN; an SMTP outage shouldn't trigger that.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

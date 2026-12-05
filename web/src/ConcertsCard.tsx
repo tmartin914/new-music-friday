@@ -11,6 +11,7 @@ export default function ConcertsCard({ me, onNotice }: Props) {
   const [concerts, setConcerts] = useState<Concert[] | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
   const isAdmin = me.roles.includes('ADMIN')
 
   const load = useCallback(
@@ -61,7 +62,7 @@ export default function ConcertsCard({ me, onNotice }: Props) {
           </p>
           <ul className="concerts">
             {concerts.map((concert) => (
-              <ConcertRow key={concert.eventId} concert={concert} />
+              <ConcertRow key={concert.eventId} concert={concert} now={now} />
             ))}
           </ul>
         </>
@@ -76,12 +77,12 @@ export default function ConcertsCard({ me, onNotice }: Props) {
   )
 }
 
-function ConcertRow({ concert }: { concert: Concert }) {
+function ConcertRow({ concert, now }: { concert: Concert; now: number }) {
   const date = new Date(`${concert.date}T00:00:00`)
   const details = [concert.venue, concert.city, concert.time && formatTime(concert.time), `${concert.distanceMiles} mi`]
     .filter(Boolean)
     .join(' · ')
-  const onsale = concert.onsaleAt && new Date(concert.onsaleAt) > new Date() ? new Date(concert.onsaleAt) : null
+  const onsale = concert.onsaleAt && Date.parse(concert.onsaleAt) > now ? new Date(concert.onsaleAt) : null
 
   return (
     <li>

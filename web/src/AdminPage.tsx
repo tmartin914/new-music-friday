@@ -349,24 +349,18 @@ function AuditLog() {
   const api = useApi()
   const [entries, setEntries] = useState<AuditEntry[]>([])
   const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const loadPage = useCallback(
-    async (before?: number) => {
-      setLoading(true)
-      try {
-        const page = await api<AuditEntry[]>(
-          `/admin/audit?limit=${AUDIT_PAGE_SIZE}${before === undefined ? '' : `&before=${before}`}`,
-        )
-        setEntries((current) => (before === undefined ? page : [...current, ...page]))
-        setHasMore(page.length === AUDIT_PAGE_SIZE)
-      } catch (e) {
-        setError((e as Error).message)
-      } finally {
-        setLoading(false)
-      }
-    },
+    (before?: number) =>
+      api<AuditEntry[]>(`/admin/audit?limit=${AUDIT_PAGE_SIZE}${before === undefined ? '' : `&before=${before}`}`)
+        .then((page) => {
+          setEntries((current) => (before === undefined ? page : [...current, ...page]))
+          setHasMore(page.length === AUDIT_PAGE_SIZE)
+        })
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setLoading(false)),
     [api],
   )
 
@@ -398,7 +392,14 @@ function AuditLog() {
         ))}
       </ul>
       {hasMore && (
-        <button className="link-button" disabled={loading} onClick={() => loadPage(entries[entries.length - 1].id)}>
+        <button
+          className="link-button"
+          disabled={loading}
+          onClick={() => {
+            setLoading(true)
+            loadPage(entries[entries.length - 1].id)
+          }}
+        >
           {loading ? 'Loading…' : 'Load More'}
         </button>
       )}

@@ -78,7 +78,8 @@ None of these are secrets; the SPA is a public client with no secret.
 - Bean Validation on input; errors as `ProblemDetail` (RFC 9457).
 - Constructor injection; typed `@ConfigurationProperties`; secrets only from env vars.
 - springdoc OpenAPI / Swagger UI.
-- Tests later (JUnit, MockMvc security tests per role, Testcontainers Postgres, WireMock for Spotify), then GitHub Actions CI.
+- Tests: `./mvnw test` (needs Docker). Integration tests extend `IntegrationTest`: the full app against a Testcontainers Postgres running the real Flyway migrations, tables truncated before each test, tokens decoded by a mocked `JwtDecoder` (so the real filter chain and role mapping run), `Mailer` mocked, Spotify/Ticketmaster pointed at an unreachable address. Ticketmaster JSON parsing is tested against a local JDK `HttpServer`. Still to add: Spotify client and weekly-run tests (WireMock or the same `HttpServer` approach).
+- CI: `.github/workflows/ci.yml` runs `./mvnw verify` and the web lint + build on pushes to main and PRs.
 
 ## Build order
 

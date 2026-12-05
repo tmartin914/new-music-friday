@@ -152,7 +152,7 @@ public class ConcertService {
 				          SELECT 1 FROM concert_notifications n WHERE n.user_id = :userId AND n.event_id = c.event_id))
 				) nearby
 				WHERE distance <= :radius
-				ORDER BY local_date, local_time NULLS LAST, artist_name
+				ORDER BY local_date, local_time NULLS LAST, artist_name, event_id
 				""".formatted(distance))
 			.param("lat", point.get().latitude())
 			.param("lon", point.get().longitude())
