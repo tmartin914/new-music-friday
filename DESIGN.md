@@ -99,7 +99,7 @@ None of these are secrets; the SPA is a public client with no secret.
 5. Access requests + Spotify connect + playlists.
 6. Feature flags, concerts, zip settings.
 7. Admin page (`#admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag and usage limit overrides), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
-8. Deploy: Render + Neon + Cloudflare Worker (web + Friday schedule); retire the old GitHub Action whenever. Done in code: `api/Dockerfile` (layered jar on a JRE, non-root, fast-start JIT flags), `application-prod.yaml`, `render.yaml` Blueprint (deploys only after CI passes), `web/cloudflare.config.ts` + `web/worker/index.ts`, `web/public/_headers`; dashboard steps in the README.
+8. Deploy: Render + Neon + Cloudflare Worker (web + Friday schedule); retire the old GitHub Action whenever. Done in code: `api/Dockerfile` (layered jar on a JRE, non-root, fast-start JIT flags), `application-prod.yaml`, `render.yaml` Blueprint (deploys only after CI passes), `web/cloudflare.config.ts` + `web/worker/index.ts`, `web/public/_headers`; dashboard steps in the README. CI's `deploy-web` job deploys the Worker on pushes to `main` after the API and web jobs pass.
 9. Tests + CI.
 
 Public GitHub repo (link from resume). Secrets live in Render/GitHub settings only.

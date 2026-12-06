@@ -52,6 +52,7 @@ docker run --rm --env-file .env -p 8081:8080 \
    - Create `web/.env.production` with the four `VITE_*` values from `.env.example` (all public; they ship in the JS bundle), `VITE_API_URL` = the Render URL.
    - `npm run deploy` builds and deploys the Worker. `public/_headers` sets security and cache headers; routing is hash-based, so every page is `index.html`.
    - `npx wrangler secret put JOBS_SECRET --name new-music-friday`, pasting `JOBS_SECRET` from Render's Environment tab (the first deploy used a random placeholder, since a Worker can't be created without its declared secrets).
+   - After that, CI deploys the Worker on every push to `main` once the API and web jobs pass. It needs repository secrets `CLOUDFLARE_API_TOKEN` (Edit Cloudflare Workers template) and `CLOUDFLARE_ACCOUNT_ID`, and the four `VITE_*` values as repository variables (`gh variable set -f web/.env.production`).
    - The schedule runs Fridays at 11:00 and 15:00 UTC (6 and 10 AM EST, 7 and 11 AM EDT). Each call waits for the sleeping API to wake, then `POST /internal/jobs/weekly`; the run happens once per Friday, so the second call only resumes a failed run. Logs are in the Worker's Observability tab.
 4. **Auth0**: add the Worker URL to the SPA's Allowed Callback URLs, Logout URLs and Web Origins.
 5. **Spotify dashboard**: add `<API_URL>/spotify/callback` as a redirect URI.
