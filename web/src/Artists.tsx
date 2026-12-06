@@ -128,7 +128,8 @@ export default function Artists() {
                   key={artist.spotifyId}
                   role="option"
                   aria-selected={subscribed}
-                  onClick={() => !subscribed && subscribe(artist)}
+                  title={subscribed ? `Remove ${artist.name}` : undefined}
+                  onClick={() => (subscribed ? unsubscribe(artist) : subscribe(artist))}
                 >
                   <ArtistImage artist={artist} />
                   <span className="artist-name">{artist.name}</span>

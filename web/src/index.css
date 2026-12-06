@@ -251,10 +251,6 @@ main {
   background: #f0f0f0;
 }
 
-.results li[aria-selected='true'] {
-  cursor: default;
-}
-
 .results .artist-name {
   font-size: 1.1rem;
 }
