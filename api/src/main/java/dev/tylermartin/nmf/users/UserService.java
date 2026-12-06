@@ -4,6 +4,8 @@ import dev.tylermartin.nmf.geo.ZipCodes;
 import dev.tylermartin.nmf.security.NmfSecurityProperties;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserService {
+
+	private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
 	private final UserRepository users;
 	private final NmfSecurityProperties securityProperties;
@@ -45,6 +49,19 @@ public class UserService {
 		User user = current(jwt);
 		user.updateSettings(zip, request.radiusMiles(), request.emailsEnabled());
 		return user;
+	}
+
+	/**
+	 * Deletes the user's row; the database cascades to everything stored for them (followed artists, Spotify
+	 * connection, email history ...) and clears their id from the audit log. Their Auth0 login stays, so signing in again
+	 * starts a new, empty account.
+	 */
+	@Transactional
+	public void delete(Jwt jwt) {
+		users.findByAuth0Sub(jwt.getSubject()).ifPresent(user -> {
+			users.delete(user);
+			log.info("Deleted user {} at their request", user.getId());
+		});
 	}
 
 	/** The user for this token, provisioning them if this is their first request. */

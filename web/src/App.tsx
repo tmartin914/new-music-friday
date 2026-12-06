@@ -4,6 +4,8 @@ import { ApiError, EMAIL_NOT_VERIFIED, useApi, type Flags, type Me } from './api
 import AdminPage from './AdminPage'
 import Artists from './Artists'
 import ConcertsCard from './ConcertsCard'
+import DeleteAccountCard from './DeleteAccountCard'
+import PrivacyPage from './PrivacyPage'
 import ProfileMenu from './ProfileMenu'
 import SettingsCard from './SettingsCard'
 import SpotifyCard from './SpotifyCard'
@@ -36,7 +38,20 @@ function takeSpotifyOutcome(): string | null {
 
 const initialNotice = takeSpotifyOutcome()
 
-const TITLES: Record<View, string> = { home: 'New Music Friday', settings: 'Settings', admin: 'Admin' }
+const TITLES: Record<View, string> = {
+  home: 'New Music Friday',
+  settings: 'Settings',
+  admin: 'Admin',
+  privacy: 'Privacy Policy',
+}
+
+function Footer() {
+  return (
+    <footer className="footer">
+      <Link href={PATHS.privacy}>Privacy</Link>
+    </footer>
+  )
+}
 
 function App() {
   const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
@@ -72,6 +87,8 @@ function App() {
   const page: View = view === 'admin' && me && !me.roles.includes('ADMIN') ? 'home' : view
   const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
 
+  if (view === 'privacy') return <PrivacyPage />
+
   if (isLoading) return <div className="centered muted">Loading…</div>
 
   if (!isAuthenticated) {
@@ -86,6 +103,7 @@ function App() {
         >
           Sign In
         </button>
+        <Footer />
       </div>
     )
   }
@@ -120,7 +138,10 @@ function App() {
         {apiError && <p className="error">{apiError}</p>}
         {me && page === 'admin' && <AdminPage onNotice={setNotice} />}
         {me && page === 'settings' && (
-          <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
+          <div className="stack">
+            <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
+            <DeleteAccountCard />
+          </div>
         )}
         {me && page === 'home' && askForZip && (
           <ZipPrompt me={me} onSaved={setMe} onSkip={() => setZipSkipped(true)} />
@@ -133,6 +154,7 @@ function App() {
           </div>
         )}
       </main>
+      <Footer />
     </>
   )
 }

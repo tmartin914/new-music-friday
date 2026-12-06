@@ -1,6 +1,6 @@
-export type View = 'home' | 'settings' | 'admin'
+export type View = 'home' | 'settings' | 'admin' | 'privacy'
 
-export const PATHS: Record<View, string> = { home: '/', settings: '/settings', admin: '/admin' }
+export const PATHS: Record<View, string> = { home: '/', settings: '/settings', admin: '/admin', privacy: '/privacy' }
 
 const NAVIGATE = 'nmf:navigate'
 

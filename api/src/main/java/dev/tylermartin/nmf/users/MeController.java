@@ -4,8 +4,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.Set;
 import java.util.TreeSet;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,6 +37,16 @@ public class MeController {
 			@RequestBody @Valid SettingsRequest request) {
 		User user = userService.updateSettings(authentication.getToken(), request);
 		return MeResponse.from(user, roles(authentication));
+	}
+
+	@DeleteMapping
+	@Operation(summary = "Delete my account",
+			description = "Deletes everything stored for you: followed artists, settings, Spotify connection and email "
+					+ "history. The playlist stays in your Spotify. Your sign-in isn't deleted, so signing in again "
+					+ "starts a new, empty account.")
+	public ResponseEntity<Void> delete(JwtAuthenticationToken authentication) {
+		userService.delete(authentication.getToken());
+		return ResponseEntity.noContent().build();
 	}
 
 	private static Set<String> roles(JwtAuthenticationToken authentication) {

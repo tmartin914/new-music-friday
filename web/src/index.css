@@ -753,6 +753,53 @@ main {
   }
 }
 
+.footer {
+  margin: 2.5rem 0 1.5rem;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.footer a {
+  color: var(--muted);
+}
+
+.privacy {
+  padding-bottom: 3rem;
+}
+
+.privacy .card {
+  width: 640px;
+  line-height: 1.6;
+}
+
+.privacy .card h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.privacy .card ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.privacy .card li + li {
+  margin-top: 0.5rem;
+}
+
+.privacy .card a {
+  color: inherit;
+}
+
+.delete-account-card p a {
+  color: inherit;
+}
+
+.delete-account-card .danger {
+  padding: 8px 20px;
+  font-size: 1rem;
+  font-weight: bold;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
