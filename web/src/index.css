@@ -753,6 +753,182 @@ main {
   }
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.95);
+  animation: fade-in 0.2s ease;
+}
+
+.modal {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  padding: 2.5rem 2rem;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  text-align: center;
+}
+
+.modal h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
+
+.modal p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.modal-icon {
+  font-size: 3rem;
+  line-height: 1;
+  margin-bottom: 1rem;
+}
+
+.modal-icon.ok {
+  color: var(--green);
+}
+
+.modal-icon.failed {
+  color: var(--red);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.stages {
+  --dot: 32px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1.75rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.stages::before,
+.stages::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--dot) / 2 - 3px);
+  left: calc(100% / 6);
+  height: 6px;
+  border-radius: 3px;
+}
+
+.stages::before {
+  right: calc(100% / 6);
+  background: var(--border);
+}
+
+.stages::after {
+  width: calc(var(--progress) * 2 / 3);
+  background: var(--green);
+  transition: width 0.4s ease;
+}
+
+.stages li {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stages .dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--border);
+  color: #fff;
+  font-weight: bold;
+  transition: background-color 0.3s ease;
+}
+
+.stages .label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.stages li.done .dot,
+.stages li.active .dot {
+  background: var(--green);
+}
+
+.stages li.active .dot {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.stages li.active .label {
+  color: var(--green);
+  font-weight: bold;
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti span {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti-fall linear forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 105vh) rotate(var(--spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+
+  .stages li.active .dot {
+    animation: none;
+  }
+}
+
 @media (max-width: 768px) {
   h1 {
     font-size: 1.75rem;

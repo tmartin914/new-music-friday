@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApi, type SpotifyStatus } from './api'
+import PlaylistModal, { type PlaylistOutcome } from './PlaylistModal'
 
 const BUILD_POLL_MS = 3000
+const MODAL_POLL_MS = 1000
 const BUILD_POLL_LIMIT = 60
 
 type Props = {
@@ -15,6 +17,7 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
   const [status, setStatus] = useState<SpotifyStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [modal, setModal] = useState<ModalState | null>(null)
   const wasUpdating = useRef(false)
 
   const load = useCallback(
@@ -35,19 +38,20 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
     status.connected &&
     !status.needsReconnect &&
     (status.updating || (!status.playlistUrl && !status.lastError))
+  const pollMs = modal ? MODAL_POLL_MS : BUILD_POLL_MS
   useEffect(() => {
     if (!waiting) return
     let polls = 0
     const timer = setInterval(() => {
       if (++polls > BUILD_POLL_LIMIT) clearInterval(timer)
       else load()
-    }, BUILD_POLL_MS)
+    }, pollMs)
     return () => clearInterval(timer)
-  }, [waiting, load])
+  }, [waiting, pollMs, load])
 
   useEffect(() => {
     if (!status) return
-    if (wasUpdating.current && !status.updating) {
+    if (wasUpdating.current && !status.updating && !modal) {
       onNotice(
         status.lastError
           ? `Playlist update failed: ${status.lastError}`
@@ -55,7 +59,7 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
       )
     }
     wasUpdating.current = status.updating
-  }, [status, onNotice])
+  }, [status, modal, onNotice])
 
   const run = async (action: () => Promise<unknown>) => {
     setError(null)
@@ -82,7 +86,29 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
       window.location.assign(url)
     })
 
-  const update = () => run(() => api('/me/spotify/playlist', { method: 'POST' }))
+  const update = async () => {
+    if (!status) return
+    setError(null)
+    setModal({ builtAt: status.playlistBuiltAt, creating: !status.playlistUrl, posted: false, error: null })
+    try {
+      await api('/me/spotify/playlist', { method: 'POST' })
+      await load()
+      setModal((m) => m && { ...m, posted: true })
+    } catch (e) {
+      setModal((m) => m && { ...m, posted: true, error: (e as Error).message })
+    }
+  }
+
+  const outcome: PlaylistOutcome | null =
+    !modal?.posted || !status
+      ? null
+      : modal.error
+        ? { ok: false, error: modal.error }
+        : status.updating
+          ? null
+          : status.playlistBuiltAt !== modal.builtAt
+            ? { ok: true, trackCount: status.playlistTrackCount ?? 0, playlistUrl: status.playlistUrl }
+            : { ok: false, error: status.lastError ?? "The update didn't finish. Try again in a minute." }
 
   const disconnect = () =>
     run(async () => {
@@ -109,8 +135,18 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
         <NotConnected status={status} busy={busy} onRequest={requestAccess} onConnect={connect} />
       )}
       {error && <p className="error">{error}</p>}
+      {modal && <PlaylistModal creating={modal.creating} outcome={outcome} onClose={() => setModal(null)} />}
     </div>
   )
+}
+
+type ModalState = {
+  /** playlistBuiltAt before this update, to tell when a new build has finished. */
+  builtAt: string | null
+  creating: boolean
+  /** The update request has returned. */
+  posted: boolean
+  error: string | null
 }
 
 type ConnectedProps = {
