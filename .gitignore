@@ -2,3 +2,5 @@
 .env
 .env.local
 TODO.md
+.neon
+node_modules/
