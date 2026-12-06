@@ -2,6 +2,7 @@ import { bindings, defineConfig, triggers } from 'cf/config'
 import { loadEnv } from 'vite'
 
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
+import { CATCH_UP_SCHEDULE } from './worker/schedules.ts'
 
 export default defineConfig(({ mode }) => {
   // Same VITE_API_URL the client build uses (.env.production for deploys, .env.local for dev).
@@ -27,6 +28,8 @@ export default defineConfig(({ mode }) => {
         // Fridays in UTC: 11:00 is 6 AM EST / 7 AM EDT; 15:00 is the backup run.
         triggers.scheduled({ schedule: '0 11 * * FRI' }),
         triggers.scheduled({ schedule: '0 15 * * FRI' }),
+        // Checks releases for follows made while Spotify had paused album lookups (see worker/index.ts).
+        triggers.scheduled({ schedule: CATCH_UP_SCHEDULE }),
       ],
       observability: { enabled: true },
     },

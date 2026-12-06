@@ -30,6 +30,22 @@ public interface ArtistRepository extends JpaRepository<Artist, Long> {
 			""")
 	void upsert(String spotifyId, String name, String imageUrl);
 
+	/**
+	 * Followed artists whose releases weren't checked around their latest follow (within {@code skipSeconds} before
+	 * it, or any time after), most recently followed first. A follow normally checks them; this finds the ones it
+	 * couldn't.
+	 */
+	@Query(nativeQuery = true, value = """
+			SELECT a.* FROM artists a
+			JOIN (SELECT artist_id, max(created_at) AS followed_at FROM subscriptions GROUP BY artist_id) s
+			    ON s.artist_id = a.id
+			WHERE a.releases_checked_at IS NULL
+			   OR a.releases_checked_at < s.followed_at - make_interval(secs => :skipSeconds)
+			ORDER BY s.followed_at DESC
+			LIMIT :limit
+			""")
+	List<Artist> findUncheckedSinceFollowed(long skipSeconds, int limit);
+
 	@Transactional
 	@Modifying
 	@Query(nativeQuery = true, value = "UPDATE artists SET releases_checked_at = :at WHERE id = :id")

@@ -18,11 +18,14 @@ public class JobController {
 	private final WeeklyJob weeklyJob;
 	private final JobRunRepository jobRuns;
 	private final UserService userService;
+	private final FollowCatchUp followCatchUp;
 
-	public JobController(WeeklyJob weeklyJob, JobRunRepository jobRuns, UserService userService) {
+	public JobController(WeeklyJob weeklyJob, JobRunRepository jobRuns, UserService userService,
+			FollowCatchUp followCatchUp) {
 		this.weeklyJob = weeklyJob;
 		this.jobRuns = jobRuns;
 		this.userService = userService;
+		this.followCatchUp = followCatchUp;
 	}
 
 	/** @param status the existing run's status when this call didn't start one */
@@ -46,6 +49,15 @@ public class JobController {
 				return ResponseEntity
 					.ok(new JobStartResponse(existing.getRunDate(), false, existing.getId(), existing.getStatus()));
 			});
+	}
+
+	@PostMapping("/internal/jobs/catch-up")
+	@SecurityRequirements
+	@Operation(summary = "Check releases for follows that couldn't be checked (scheduler only)",
+			description = "Authenticated with the X-Job-Secret header. Checks a few artists followed while Spotify had "
+					+ "paused album lookups; does nothing while the pause lasts or on Thursdays and Fridays.")
+	public FollowCatchUp.Result catchUp() {
+		return followCatchUp.run();
 	}
 
 	@PostMapping("/admin/jobs/weekly/test-email")

@@ -70,7 +70,7 @@ public class SubscriptionService {
 			.map(SubscriptionResponse::from)
 			.orElseThrow();
 		return followed && releasesWillWait(artist) ? response.withNotice(("Spotify is limiting our requests right "
-				+ "now, so %s's new releases will be checked in Friday's run instead of now. We've been notified.")
+				+ "now, so %s's new releases will be checked automatically once that clears. We've been notified.")
 			.formatted(artist.getName())) : response;
 	}
 

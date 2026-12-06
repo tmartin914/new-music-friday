@@ -114,6 +114,12 @@ public class SpotifyQuota {
 		}
 	}
 
+	/** Forgets the cached pauses; the next check reads them from the database again. */
+	void reload() {
+		loaded = false;
+		blockedUntil.clear();
+	}
+
 	private void loadOnce() {
 		if (loaded) {
 			return;

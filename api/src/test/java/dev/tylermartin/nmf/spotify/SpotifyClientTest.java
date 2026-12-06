@@ -8,22 +8,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static dev.tylermartin.nmf.spotify.FakeSpotify.album;
+import static dev.tylermartin.nmf.spotify.FakeSpotify.albumPage;
+import static dev.tylermartin.nmf.spotify.FakeSpotify.requestsTo;
+import static dev.tylermartin.nmf.spotify.FakeSpotify.respond;
 
-import com.sun.net.httpserver.HttpServer;
 import dev.tylermartin.nmf.IntegrationTest;
 import dev.tylermartin.nmf.releases.ReleaseService;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
+import dev.tylermartin.nmf.spotify.FakeSpotify.Request;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,21 +29,9 @@ import org.springframework.test.context.DynamicPropertySource;
 /** The real client, retry and pause bookkeeping against a fake Spotify on localhost. */
 class SpotifyClientTest extends IntegrationTest {
 
-	private record Response(int status, String body, Map<String, String> headers) {
-	}
-
-	private record Request(String path, String query, String authorization) {
-	}
-
-	private static final HttpServer spotify = startFakeSpotify();
-	private static final Map<String, Queue<Response>> responses = new ConcurrentHashMap<>();
-	private static final List<Request> requests = new CopyOnWriteArrayList<>();
-
 	@DynamicPropertySource
 	static void spotifyUrls(DynamicPropertyRegistry registry) {
-		String url = "http://127.0.0.1:" + spotify.getAddress().getPort();
-		registry.add("nmf.spotify.api-url", () -> url + "/v1");
-		registry.add("nmf.spotify.accounts-url", () -> url);
+		FakeSpotify.register(registry);
 	}
 
 	@Autowired
@@ -56,10 +40,12 @@ class SpotifyClientTest extends IntegrationTest {
 	@Autowired
 	ReleaseService releases;
 
+	@Autowired
+	SpotifyQuota quota;
+
 	@BeforeEach
 	void resetFake() {
-		responses.clear();
-		requests.clear();
+		FakeSpotify.reset(quota);
 	}
 
 	@Test
@@ -214,63 +200,6 @@ class SpotifyClientTest extends IntegrationTest {
 
 		assertThat(client.getArtist("gone")).isEmpty();
 		verify(mailer, after(500).never()).sendToAdmin(anyString(), anyString());
-	}
-
-	private static void respond(String path, int status, String body) {
-		respond(path, status, body, Map.of());
-	}
-
-	private static void respond(String path, int status, String body, Map<String, String> headers) {
-		responses.computeIfAbsent(path, p -> new ArrayDeque<>()).add(new Response(status, body, headers));
-	}
-
-	private static List<Request> requestsTo(String path) {
-		return requests.stream().filter(request -> request.path().equals(path)).toList();
-	}
-
-	private static String album(String id, String releaseDate, String artistId) {
-		String precision = switch (releaseDate.length()) {
-			case 4 -> "year";
-			case 7 -> "month";
-			default -> "day";
-		};
-		return """
-				{"id": "%s", "name": "%s", "album_type": "album", "total_tracks": 10, "release_date": "%s",
-				 "release_date_precision": "%s", "images": [], "artists": [{"id": "%s", "name": "x"}]}
-				""".formatted(id, id, releaseDate, precision, artistId);
-	}
-
-	private static String albumPage(boolean hasNext, String... albums) {
-		return "{\"items\": [" + String.join(",", albums) + "], \"next\": "
-				+ (hasNext ? "\"https://api.spotify.com/next\"" : "null") + "}";
-	}
-
-	private static HttpServer startFakeSpotify() {
-		try {
-			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-			server.createContext("/", exchange -> {
-				String path = exchange.getRequestURI().getPath();
-				requests.add(new Request(path, exchange.getRequestURI().getQuery(),
-						exchange.getRequestHeaders().getFirst("Authorization")));
-				Response response = path.equals("/api/token")
-						? new Response(200, "{\"access_token\": \"app-token\", \"expires_in\": 3600}", Map.of())
-						: responses.getOrDefault(path, new ArrayDeque<>()).poll();
-				if (response == null) {
-					response = new Response(500, "{\"error\": \"no response queued for " + path + "\"}", Map.of());
-				}
-				byte[] bytes = response.body().getBytes(StandardCharsets.UTF_8);
-				exchange.getResponseHeaders().add("Content-Type", "application/json");
-				response.headers().forEach(exchange.getResponseHeaders()::add);
-				exchange.sendResponseHeaders(response.status(), bytes.length);
-				exchange.getResponseBody().write(bytes);
-				exchange.close();
-			});
-			server.start();
-			return server;
-		}
-		catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
 	}
 
 }

@@ -38,6 +38,16 @@ function takeSpotifyOutcome(): string | null {
 
 const initialNotice = takeSpotifyOutcome()
 
+/** The API runs on Render's free tier, which sleeps when idle and takes up to about a minute to wake. */
+const SLOW_LOAD_MS = 3_000
+const WAKE_RETRY_MS = 5_000
+const WAKE_DEADLINE_MS = 90_000
+
+/** No response at all (the sleeping server's proxy doesn't send CORS headers) or the proxy's own gateway errors. */
+function stillWaking(e: unknown): boolean {
+  return e instanceof TypeError || (e instanceof ApiError && [502, 503, 504].includes(e.status))
+}
+
 const TITLES: Record<View, string> = {
   home: 'New Music Friday',
   settings: 'Settings',
@@ -66,23 +76,36 @@ function App() {
 
   useEffect(() => onNavigate(() => setView(currentView())), [])
 
-  const loadUser = useCallback(
-    () =>
+  const [slowLoad, setSlowLoad] = useState(false)
+
+  const loadUser = useCallback(() => {
+    const deadline = Date.now() + WAKE_DEADLINE_MS
+    const attempt = (): Promise<void> =>
       Promise.all([api<Me>('/me'), api<Flags>('/me/flags')])
         .then(([me, flags]) => {
           setMe(me)
           setFlags(flags)
         })
         .catch((e: Error) => {
+          if (stillWaking(e) && Date.now() < deadline) {
+            return new Promise<void>((resolve) => setTimeout(resolve, WAKE_RETRY_MS)).then(attempt)
+          }
           if (e instanceof ApiError && e.type === EMAIL_NOT_VERIFIED) setUnverified(true)
+          else if (stillWaking(e)) setApiError("The server didn't wake up. Try again in a minute.")
           else setApiError(e.message)
-        }),
-    [api],
-  )
+        })
+    return attempt()
+  }, [api])
 
   useEffect(() => {
     if (isAuthenticated) loadUser()
   }, [isAuthenticated, loadUser])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const timer = setTimeout(() => setSlowLoad(true), SLOW_LOAD_MS)
+    return () => clearTimeout(timer)
+  }, [isAuthenticated])
 
   const page: View = view === 'admin' && me && !me.roles.includes('ADMIN') ? 'home' : view
   const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
@@ -136,6 +159,11 @@ function App() {
           )}
         </div>
         {apiError && <p className="error">{apiError}</p>}
+        {!me && !apiError && slowLoad && (
+          <p className="muted" role="status">
+            Waking up the server. It sleeps when nobody's using it, so this can take up to a minute.
+          </p>
+        )}
         {me && page === 'admin' && <AdminPage onNotice={setNotice} />}
         {me && page === 'settings' && (
           <div className="stack">

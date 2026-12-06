@@ -121,7 +121,8 @@ public class WeeklyJob {
 			RefreshResult refresh = releaseService.refresh(List.of(artist),
 					today().minusDays(properties.releaseLookbackDays()), ArtistFollowed.REFRESH_SKIP);
 			if (refresh.artistFailures() > 0) {
-				log.info("Releases for newly followed {} will be fetched by the next weekly run", artist.getName());
+				log.info("Releases for newly followed {} will be fetched by the follow catch-up or the weekly run",
+						artist.getName());
 			}
 			if (concerts.isWanted()) {
 				concerts.refresh(List.of(artist));
@@ -182,7 +183,7 @@ public class WeeklyJob {
 		}
 	}
 
-	private void run(Long runId, LocalDate runDate) {
+	void run(Long runId, LocalDate runDate) {
 		log.info("Weekly run {} for {} started", runId, runDate);
 		RefreshResult refresh = new RefreshResult(0, 0, 0, false);
 		PlaylistResult playlistResult = new PlaylistResult(0, 0);
