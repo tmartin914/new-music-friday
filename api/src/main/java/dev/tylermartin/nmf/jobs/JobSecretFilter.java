@@ -13,7 +13,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Authenticates the external scheduler (cron-job.org) by a shared secret header. Deliberately not a bean. */
+/** Authenticates the Cloudflare Worker's scheduled calls by a shared secret header. Deliberately not a bean. */
 class JobSecretFilter extends OncePerRequestFilter {
 
 	static final String HEADER = "X-Job-Secret";

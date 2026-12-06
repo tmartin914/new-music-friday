@@ -39,12 +39,14 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
     !status.needsReconnect &&
     (status.updating || (!status.playlistUrl && !status.lastError))
   const pollMs = modal ? MODAL_POLL_MS : BUILD_POLL_MS
+  const [gaveUp, setGaveUp] = useState(false)
   useEffect(() => {
     if (!waiting) return
     let polls = 0
     const timer = setInterval(() => {
-      if (++polls > BUILD_POLL_LIMIT) clearInterval(timer)
-      else load()
+      if (++polls <= BUILD_POLL_LIMIT) return void load()
+      clearInterval(timer)
+      setGaveUp(true)
     }, pollMs)
     return () => clearInterval(timer)
   }, [waiting, pollMs, load])
@@ -89,6 +91,7 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
   const update = async () => {
     if (!status) return
     setError(null)
+    setGaveUp(false)
     setModal({ builtAt: status.playlistBuiltAt, creating: !status.playlistUrl, posted: false, error: null })
     try {
       await api('/me/spotify/playlist', { method: 'POST' })
@@ -105,7 +108,9 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
       : modal.error
         ? { ok: false, error: modal.error }
         : status.updating
-          ? null
+          ? gaveUp
+            ? { ok: false, error: "This is taking longer than usual. It'll finish in the background; reload the page in a few minutes to see it." }
+            : null
           : status.playlistBuiltAt !== modal.builtAt
             ? { ok: true, trackCount: status.playlistTrackCount ?? 0, playlistUrl: status.playlistUrl }
             : { ok: false, error: status.lastError ?? "The update didn't finish. Try again in a minute." }

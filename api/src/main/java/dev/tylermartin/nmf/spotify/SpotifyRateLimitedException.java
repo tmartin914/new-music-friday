@@ -5,7 +5,6 @@ import java.time.Duration;
 /** Spotify asked us to back off an endpoint for longer than is worth waiting inline. That endpoint fails fast until then. */
 public class SpotifyRateLimitedException extends SpotifyException {
 
-	private final String endpoint;
 	private final Duration retryAfter;
 
 	public SpotifyRateLimitedException(String endpoint, Duration retryAfter, Throwable cause) {
@@ -13,12 +12,7 @@ public class SpotifyRateLimitedException extends SpotifyException {
 				"Spotify is limiting our requests right now, so that didn't go through. We've been notified. Try again in "
 						+ describe(retryAfter) + ".",
 				cause);
-		this.endpoint = endpoint;
 		this.retryAfter = retryAfter;
-	}
-
-	public String getEndpoint() {
-		return endpoint;
 	}
 
 	public Duration getRetryAfter() {

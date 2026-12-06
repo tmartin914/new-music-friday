@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useApi, type Me } from './api'
 import Link from './Link'
@@ -6,6 +6,8 @@ import { PATHS, type View } from './router'
 import { UserCircleIcon } from './icons'
 
 type TestEmailResult = { sentTo: string; subject: string; releaseCount: number }
+
+const MENU_ID = 'profile-menu'
 
 type Props = {
   me: Me | null
@@ -21,6 +23,8 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   const isAdmin = me?.roles.includes('ADMIN') ?? false
 
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
   useEffect(() => {
     const close = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false)
@@ -28,6 +32,23 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [])
+
+  useEffect(() => {
+    if (open) menuItems(menuRef.current)[0]?.focus()
+  }, [open])
+
+  const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = menuItems(menuRef.current)
+    const current = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'Escape') {
+      setOpen(false)
+      buttonRef.current?.focus()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      items[(current + step + items.length) % items.length]?.focus()
+    }
+  }
 
   const sendTestEmail = async () => {
     setOpen(false)
@@ -45,11 +66,19 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
 
   return (
     <div className="profile" ref={menuRef}>
-      <button className="icon-button" aria-label="Profile menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        ref={buttonRef}
+        className="icon-button"
+        aria-label="Profile menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={MENU_ID}
+        onClick={() => setOpen(!open)}
+      >
         <UserCircleIcon />
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu" role="menu" id={MENU_ID} onKeyDown={onMenuKey}>
           {me && (
             <div className="menu-identity">
               <div>{me.name ?? me.email}</div>
@@ -74,6 +103,10 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
       )}
     </div>
   )
+}
+
+function menuItems(menu: HTMLElement | null): HTMLElement[] {
+  return Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
 }
 
 function MenuLink({ href, label, onClick }: { href: string; label: string; onClick: () => void }) {

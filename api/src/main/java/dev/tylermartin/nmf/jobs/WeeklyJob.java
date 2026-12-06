@@ -266,26 +266,39 @@ public class WeeklyJob {
 				continue;
 			}
 			int releaseCount = 0;
+			List<ConcertService.Concert> shows;
 			try {
-				List<ConcertService.Concert> shows = concertsFor(user);
+				shows = concertsFor(user);
 				WeeklyDigest.Email email = digest.build(user, runDate, properties.emailLookbackDays(),
 						playlistLink(user.getId()), shows);
 				releaseCount = email.releaseCount();
 				mailer.send(new Mailer.Message(user.getEmail(), email.subject(), email.html(), email.text(),
 						email.unsubscribeUrl()));
-				deliveries.record(runId, user.getId(), EmailDelivery.Status.SENT.name(), releaseCount, null);
-				if (shows != null) {
-					markAnnounced(user, shows);
-				}
 			}
 			catch (RuntimeException e) {
 				failed++;
 				log.warn("Weekly email to user {} failed", user.getId(), e);
 				deliveries.record(runId, user.getId(), EmailDelivery.Status.FAILED.name(), releaseCount,
 						String.valueOf(e.getMessage()));
+				continue;
+			}
+			recordSent(runId, user, releaseCount);
+			if (shows != null) {
+				markAnnounced(user, shows);
 			}
 		}
 		return failed;
+	}
+
+	/** Once an email is sent it must never be recorded as failed, or a retried run would send it again. */
+	private void recordSent(Long runId, User user, int releaseCount) {
+		try {
+			deliveries.record(runId, user.getId(), EmailDelivery.Status.SENT.name(), releaseCount, null);
+		}
+		catch (RuntimeException e) {
+			log.error("Weekly email to user {} was sent but not recorded; a retried run would send it again",
+					user.getId(), e);
+		}
 	}
 
 	private void markAnnounced(User user, List<ConcertService.Concert> shows) {

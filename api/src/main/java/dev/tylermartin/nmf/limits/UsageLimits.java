@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -86,7 +87,7 @@ public class UsageLimits {
 		}
 	}
 
-	public void record(Long userId, Limit limit) {
+	private void record(Long userId, Limit limit) {
 		jdbc.sql("INSERT INTO usage_events (user_id, limit_key, at) VALUES (:userId, :key, :at)")
 			.param("userId", userId)
 			.param("key", limit.key())
@@ -99,18 +100,30 @@ public class UsageLimits {
 	 * last one. Admins aren't recorded.
 	 */
 	public void consume(Long userId, boolean admin, Limit limit) {
+		consumeIf(userId, admin, limit, () -> true);
+	}
+
+	/**
+	 * {@link #consume}, but runs {@code action} under the lock after the check and uses one only if it returns true
+	 * (e.g. a follow that turned out to exist already is free). Keep the action to database work. Returns its result.
+	 */
+	public boolean consumeIf(Long userId, boolean admin, Limit limit, BooleanSupplier action) {
 		if (admin) {
-			return;
+			return action.getAsBoolean();
 		}
-		transaction.executeWithoutResult(status -> {
+		return Boolean.TRUE.equals(transaction.execute(status -> {
 			jdbc.sql("SELECT pg_advisory_xact_lock(:userId, :key)")
 				.param("userId", userId.intValue())
 				.param("key", limit.ordinal())
 				.query()
 				.singleRow();
 			check(userId, false, limit);
-			record(userId, limit);
-		});
+			boolean used = action.getAsBoolean();
+			if (used) {
+				record(userId, limit);
+			}
+			return used;
+		}));
 	}
 
 	/** Each user's overrides by limit key; a null value means unlimited. */

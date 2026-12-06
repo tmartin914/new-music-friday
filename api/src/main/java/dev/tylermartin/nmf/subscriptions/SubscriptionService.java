@@ -47,7 +47,8 @@ public class SubscriptionService {
 
 	/**
 	 * Idempotent: subscribing twice is a no-op. A new follow counts against the user's limit because it triggers
-	 * Spotify calls for the artist's releases; the limit is checked before any Spotify call.
+	 * Spotify calls for the artist's releases; the limit is checked before any Spotify call, and again under a lock
+	 * when the follow is stored, so simultaneous follows can't both take the last one.
 	 */
 	public SubscriptionResponse subscribe(User user, String spotifyArtistId, boolean admin) {
 		Optional<SubscriptionResponse> existing = artistService.findStored(spotifyArtistId)
@@ -59,11 +60,9 @@ public class SubscriptionService {
 		limits.check(user.getId(), admin, Limit.ARTIST_FOLLOW);
 		Artist artist = artistService.findOrFetch(spotifyArtistId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown Spotify artist " + spotifyArtistId));
-		boolean followed = subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0;
+		boolean followed = limits.consumeIf(user.getId(), admin, Limit.ARTIST_FOLLOW,
+				() -> subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0);
 		if (followed) {
-			if (!admin) {
-				limits.record(user.getId(), Limit.ARTIST_FOLLOW);
-			}
 			events.publishEvent(new ArtistFollowed(user.getId(), artist.getId()));
 		}
 		SubscriptionResponse response = subscriptions.findForUser(user.getId(), artist.getId())

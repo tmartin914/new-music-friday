@@ -66,6 +66,13 @@ class SecurityTest extends IntegrationTest {
 	}
 
 	@Test
+	void onlyAdminsCanImportArtists() throws Exception {
+		mvc.perform(post("/me/subscriptions/import").header("Authorization", bearer(USER_TOKEN))
+			.contentType("application/json")
+			.content("{\"spotifyArtistIds\": [\"06HL4z0CvFAxyc27GXpf02\"]}")).andExpect(status().isForbidden());
+	}
+
+	@Test
 	void healthIsPublic() throws Exception {
 		mvc.perform(get("/actuator/health")).andExpect(status().isOk());
 	}

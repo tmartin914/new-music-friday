@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApi, type Concert, type ConcertCheck, type Me, type MyConcerts } from './api'
 import Link from './Link'
 import { PATHS } from './router'
+
+const CLOCK_TICK_MS = 30_000
 
 type Props = {
   me: Me
@@ -15,18 +17,22 @@ export default function ConcertsCard({ me, onNotice }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
-  const load = useCallback(
-    () =>
-      api<MyConcerts>('/me/concerts')
-        .then(setData)
-        .catch((e: Error) => setError(e.message)),
-    [api],
-  )
-
-  // The list depends on the saved zip and radius.
+  // The list depends on the saved zip and radius; a slow response for an earlier area mustn't overwrite a newer one.
   useEffect(() => {
-    load()
-  }, [load, me.zip, me.radiusMiles])
+    let current = true
+    api<MyConcerts>('/me/concerts')
+      .then((concerts) => current && setData(concerts))
+      .catch((e: Error) => current && setError(e.message))
+    return () => {
+      current = false
+    }
+  }, [api, me.zip, me.radiusMiles])
+
+  // Keeps "checked … ago" and the check cooldown current without a reload.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   const check = async () => {
     setError(null)
@@ -121,7 +127,13 @@ function ConcertRow({ concert, now }: { concert: Concert; now: number }) {
           </small>
         )}
       </div>
-      <a className="tickets" href={concert.url} target="_blank" rel="noreferrer">
+      <a
+        className="tickets"
+        href={concert.url}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Tickets for ${concert.artistName} on ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+      >
         Tickets
       </a>
     </li>

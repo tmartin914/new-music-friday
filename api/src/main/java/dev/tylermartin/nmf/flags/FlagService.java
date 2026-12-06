@@ -97,10 +97,14 @@ public class FlagService {
 				.update();
 		}
 		else {
-			jdbc.sql("""
-					INSERT INTO flag_overrides (flag_key, user_id, enabled) VALUES (:key, :userId, :enabled)
+			int updated = jdbc.sql("""
+					INSERT INTO flag_overrides (flag_key, user_id, enabled)
+					SELECT :key, id, :enabled FROM users WHERE id = :userId
 					ON CONFLICT (flag_key, user_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()
 					""").param("key", key).param("userId", userId).param("enabled", enabled).update();
+			if (updated == 0) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No user " + userId);
+			}
 		}
 		audit.record(adminId, AuditAction.FLAG_OVERRIDE_CHANGED, userId, overrideState(key, before),
 				overrideState(key, enabled));

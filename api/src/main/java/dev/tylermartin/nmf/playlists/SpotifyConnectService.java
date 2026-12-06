@@ -134,6 +134,7 @@ public class SpotifyConnectService {
 	}
 
 	@EventListener
+	@Transactional
 	void onAccessRevoked(AccessEvents.Revoked event) {
 		remove(event.userId(), event.adminId());
 	}

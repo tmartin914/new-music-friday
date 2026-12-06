@@ -7,8 +7,7 @@
     "dev": "cf dev",
     "build": "cf workers types && tsc -b && cf build",
     "deploy": "cf deploy",
-    "lint": "oxlint",
-    "preview": "vite preview"
+    "lint": "oxlint"
   },
   "dependencies": {
     "@auth0/auth0-react": "^2.31.0",

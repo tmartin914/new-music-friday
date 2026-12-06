@@ -247,7 +247,8 @@ main {
   transition: background-color 0.2s ease;
 }
 
-.results li:hover {
+.results li:hover,
+.results li.active {
   background: #f0f0f0;
 }
 
@@ -823,6 +824,11 @@ main {
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
   text-align: center;
+}
+
+/* Focused programmatically on open so screen readers start inside; it isn't a control. */
+.modal:focus {
+  outline: none;
 }
 
 .modal h3 {

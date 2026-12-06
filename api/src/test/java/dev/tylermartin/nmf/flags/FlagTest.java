@@ -66,6 +66,13 @@ class FlagTest extends IntegrationTest {
 			.content("{\"enabled\": true}")).andExpect(status().isNotFound());
 	}
 
+	@Test
+	void overrideForAnUnknownUserIsNotFound() throws Exception {
+		mvc.perform(put("/admin/flags/concerts/overrides/999").header("Authorization", bearer(ADMIN_TOKEN))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"enabled\": true}")).andExpect(status().isNotFound());
+	}
+
 	private void setGlobal(String key, boolean enabled) throws Exception {
 		mvc.perform(put("/admin/flags/" + key).header("Authorization", bearer(ADMIN_TOKEN))
 			.contentType(MediaType.APPLICATION_JSON)

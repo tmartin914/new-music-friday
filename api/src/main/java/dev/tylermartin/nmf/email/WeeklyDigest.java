@@ -8,7 +8,7 @@ import dev.tylermartin.nmf.releases.ReleaseArtist;
 import dev.tylermartin.nmf.releases.ReleaseArtistRepository;
 import dev.tylermartin.nmf.releases.ReleaseType;
 import dev.tylermartin.nmf.users.User;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -42,11 +42,14 @@ public class WeeklyDigest {
 	private final ReleaseArtistRepository releaseArtists;
 	private final ITemplateEngine templates;
 	private final AppProperties app;
+	private final Clock clock;
 
-	public WeeklyDigest(ReleaseArtistRepository releaseArtists, ITemplateEngine templates, AppProperties app) {
+	public WeeklyDigest(ReleaseArtistRepository releaseArtists, ITemplateEngine templates, AppProperties app,
+			Clock clock) {
 		this.releaseArtists = releaseArtists;
 		this.templates = templates;
 		this.app = app;
+		this.clock = clock;
 	}
 
 	public record Email(String subject, String html, String text, String unsubscribeUrl, int releaseCount) {
@@ -75,7 +78,7 @@ public class WeeklyDigest {
 	@Transactional(readOnly = true)
 	public Email build(User user, LocalDate runDate, int lookbackDays, PlaylistLink playlist,
 			List<ConcertService.Concert> concerts) {
-		List<ShowLine> shows = concerts == null ? null : concerts.stream().map(WeeklyDigest::show).toList();
+		List<ShowLine> shows = concerts == null ? null : concerts.stream().map(this::show).toList();
 		String noShowsNote = shows != null && shows.isEmpty() ? "No new shows within " + user.getRadiusMiles()
 				+ " miles of " + user.getZip() + " this week." : null;
 		List<ArtistCard> cards = cards(releaseArtists.findForUser(user.getId(), runDate.minusDays(lookbackDays), runDate));
@@ -106,7 +109,7 @@ public class WeeklyDigest {
 				unsubscribeUrl, releaseCount);
 	}
 
-	private static ShowLine show(ConcertService.Concert concert) {
+	private ShowLine show(ConcertService.Concert concert) {
 		List<String> details = new ArrayList<>(List.of(concert.venue()));
 		if (concert.city() != null) {
 			details.add(concert.city());
@@ -114,7 +117,7 @@ public class WeeklyDigest {
 		if (concert.time() != null) {
 			details.add(concert.time().format(SHOW_TIME));
 		}
-		String onsaleNote = concert.onsaleAt() != null && concert.onsaleAt().isAfter(Instant.now())
+		String onsaleNote = concert.onsaleAt() != null && concert.onsaleAt().isAfter(clock.instant())
 				? "Tickets on sale " + ONSALE.format(concert.onsaleAt()) + " ET" : null;
 		return new ShowLine(concert.date().format(SHOW_MONTH), String.valueOf(concert.date().getDayOfMonth()),
 				concert.date().format(SHOW_WEEKDAY), concert.artistName(), concert.showName(),

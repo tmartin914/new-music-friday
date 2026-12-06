@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -57,7 +58,10 @@ public class SubscriptionController {
 	}
 
 	@PostMapping("/import")
-	@Operation(summary = "Subscribe to many artists at once", description = "For importing an existing artist list.")
+	@PreAuthorize("hasRole('ADMIN')")
+	@Operation(summary = "Subscribe to many artists at once",
+			description = "Admin only: it skips the follow limit and looks up every artist on Spotify. Imported artists' "
+					+ "releases are checked by the follow catch-up and the weekly run, not straight away.")
 	public ImportResponse importAll(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ImportRequest request) {
 		return subscriptionService.importAll(userService.current(jwt), request.spotifyArtistIds());
 	}

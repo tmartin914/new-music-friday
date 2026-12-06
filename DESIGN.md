@@ -33,7 +33,7 @@ The whole app shares one Spotify quota, so actions that spend it are limited per
 
 - Rolling windows: each use is a row in `usage_events`, so a use frees up exactly one window after it happened. `consume` checks and records under a per-user advisory lock so parallel requests can't both take the last one. 429 with "try again in …" when none remain; 403 when an override is 0.
 - Overrides in `limit_overrides` (user, limit key, `max_uses`; null = unlimited), set from the admin users table via `PUT/DELETE /admin/users/{id}/limits/{key}`, audited as `LIMIT_OVERRIDE_CHANGED`.
-- Artist search results are cached in Postgres for 24 hours by normalized query (`artist_search_cache`); the host sleeps and restarts, so an in-memory cache would rarely be warm. Cached searches are free. Refollowing an artist you already follow is free; importing from Spotify isn't limited (it's a one-off and already gated by Spotify access).
+- Artist search results are cached in Postgres for 24 hours by normalized query (`artist_search_cache`); the host sleeps and restarts, so an in-memory cache would rarely be warm. Cached searches are free. Refollowing an artist you already follow is free. A follow checks the limit before calling Spotify, then again under the lock as it's stored (`consumeIf`), so parallel follows can't overshoot. The bulk import (`POST /me/subscriptions/import`) is admin only: it skips the follow limit and looks up every artist on Spotify, and the web app doesn't use it.
 - The weekly run deletes usage older than the longest window and expired cache entries.
 - The weekly cost scales with distinct followed artists, not users: each artist is checked once per run however many people follow them. The per-endpoint Spotify pause (below) applies to everyone, admins included, because it's Spotify's limit, not ours.
 - Only the weekly run checks artists for new releases (skipping any checked within the last hour, so retries are cheap), plus a one-off check when someone follows a new artist (retried by the follow catch-up if Spotify had paused album lookups). Connecting, "Update Playlist" and test emails rebuild from stored releases.
@@ -47,7 +47,7 @@ Spotify enforces separate, undocumented daily quotas per endpoint for developmen
 - The albums lookup costs 2 calls per artist (albums, then singles), so a weekly run for 58 artists needs ~116+. If the quota can't cover that, options: move to the older Spotify app (which handles it today) and retire the old GitHub Action, or spread checks across days.
 - One build per user at a time (`spotify_connections.build_started_at` lease, 10 minutes).
 
-The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist. Spreading release checks across the week doesn't work: releases drop Friday at midnight, so the check has to happen Friday.
+The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist; approvals take a transaction-scoped advisory lock so two admins can't both fill the last slot. Spreading release checks across the week doesn't work: releases drop Friday at midnight, so the check has to happen Friday.
 
 Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate from the old NewMusicFriday app, so it has its own user allowlist). Redirect URI `http://127.0.0.1:8080/spotify/callback` (Spotify rejects `localhost`); add the live HTTPS one when deployed.
 

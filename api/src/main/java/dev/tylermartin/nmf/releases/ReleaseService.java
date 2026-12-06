@@ -38,7 +38,10 @@ public class ReleaseService {
 		this.clock = clock;
 	}
 
-	/** @param rateLimited whether Spotify's rate limit stopped the refresh before every artist was checked */
+	/**
+	 * @param artistsChecked artists due for a check (those checked recently are skipped and not counted)
+	 * @param rateLimited whether Spotify's rate limit stopped the refresh before every artist was checked
+	 */
 	public record RefreshResult(int artistsChecked, int artistFailures, int releasesSeen, boolean rateLimited) {
 
 		public boolean allFailed() {
@@ -55,14 +58,14 @@ public class ReleaseService {
 	 */
 	public RefreshResult refresh(List<Artist> artistsToCheck, LocalDate since, Duration skipIfCheckedWithin) {
 		Instant freshAfter = clock.instant().minus(skipIfCheckedWithin);
+		List<Artist> due = artistsToCheck.stream()
+			.filter(artist -> artist.getReleasesCheckedAt() == null || !artist.getReleasesCheckedAt().isAfter(freshAfter))
+			.toList();
 		int failures = 0;
 		int seen = 0;
 		boolean rateLimited = false;
-		for (int i = 0; i < artistsToCheck.size(); i++) {
-			Artist artist = artistsToCheck.get(i);
-			if (artist.getReleasesCheckedAt() != null && artist.getReleasesCheckedAt().isAfter(freshAfter)) {
-				continue;
-			}
+		for (int i = 0; i < due.size(); i++) {
+			Artist artist = due.get(i);
 			try {
 				for (SpotifyAlbum album : spotify.albumsReleasedSince(artist.getSpotifyId(), since)) {
 					if (album.releaseDay().isEmpty()) {
@@ -78,7 +81,7 @@ public class ReleaseService {
 				artists.markReleasesChecked(artist.getId(), clock.instant());
 			}
 			catch (SpotifyRateLimitedException e) {
-				int remaining = artistsToCheck.size() - i;
+				int remaining = due.size() - i;
 				log.warn("Stopping release refresh: {} ({} artists not checked)", e.getMessage(), remaining);
 				failures += remaining;
 				rateLimited = true;
@@ -89,7 +92,7 @@ public class ReleaseService {
 				log.warn("Could not refresh releases for {} ({})", artist.getName(), artist.getSpotifyId(), e);
 			}
 		}
-		return new RefreshResult(artistsToCheck.size(), failures, seen, rateLimited);
+		return new RefreshResult(due.size(), failures, seen, rateLimited);
 	}
 
 	/**

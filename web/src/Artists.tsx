@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useApi, type Artist, type Subscription } from './api'
 import { SearchIcon } from './icons'
 
 const SEARCH_DEBOUNCE_MS = 300
 const UNDO_TIMEOUT_MS = 5000
+const RESULTS_ID = 'artist-search-results'
+
+const optionId = (artist: Artist) => `artist-option-${artist.spotifyId}`
 
 export default function Artists() {
   const api = useApi()
@@ -11,6 +14,8 @@ export default function Artists() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Artist[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
+  /** The result highlighted with the arrow keys, or -1. */
+  const [active, setActive] = useState(-1)
   const [lastAddedId, setLastAddedId] = useState<string | null>(null)
   const [removed, setRemoved] = useState<Artist | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +44,7 @@ export default function Artists() {
         .then((found) => {
           if (cancelled) return
           setResults(found)
+          setActive(-1)
           setError(null)
         })
         .catch((e: Error) => !cancelled && setError(e.message))
@@ -103,45 +109,72 @@ export default function Artists() {
     subscribe(removed)
   }
 
+  const choose = (artist: Artist) => {
+    if (subscribedIds.has(artist.spotifyId)) {
+      unsubscribe(artist)
+      return
+    }
+    setQuery('')
+    setResults([])
+    setSearchOpen(false)
+    subscribe(artist)
+  }
+
+  const resultsShown = searchOpen && visibleResults.length > 0
+  const activeArtist = resultsShown ? visibleResults[active] : undefined
+
+  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      setSearchOpen(false)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setSearchOpen(true)
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActive((i) => Math.min(Math.max(i + step, 0), visibleResults.length - 1))
+    } else if (event.key === 'Enter' && activeArtist) {
+      event.preventDefault()
+      choose(activeArtist)
+    }
+  }
+
   return (
     <div className="card" ref={containerRef}>
       <div className="search">
         <SearchIcon />
         <input
           type="search"
+          role="combobox"
           placeholder="Search and save your artists"
           aria-label="Search Spotify artists"
+          aria-expanded={resultsShown}
+          aria-controls={RESULTS_ID}
+          aria-activedescendant={activeArtist ? optionId(activeArtist) : undefined}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
+            setActive(-1)
             setSearchOpen(true)
           }}
           onFocus={() => setSearchOpen(true)}
-          onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
+          onKeyDown={onSearchKey}
         />
       </div>
 
       <div className="search-area">
-        {searchOpen && visibleResults.length > 0 && (
-          <ul className="results" role="listbox">
-            {visibleResults.map((artist) => {
+        {resultsShown && (
+          <ul className="results" role="listbox" id={RESULTS_ID}>
+            {visibleResults.map((artist, i) => {
               const subscribed = subscribedIds.has(artist.spotifyId)
               return (
                 <li
                   key={artist.spotifyId}
+                  id={optionId(artist)}
                   role="option"
-                  aria-selected={subscribed}
+                  aria-selected={i === active}
+                  aria-label={subscribed ? `${artist.name} (following; choose to remove)` : artist.name}
+                  className={i === active ? 'active' : undefined}
                   title={subscribed ? `Remove ${artist.name}` : undefined}
-                  onClick={() => {
-                    if (subscribed) {
-                      unsubscribe(artist)
-                      return
-                    }
-                    setQuery('')
-                    setResults([])
-                    setSearchOpen(false)
-                    subscribe(artist)
-                  }}
+                  onClick={() => choose(artist)}
                 >
                   <ArtistImage artist={artist} />
                   <span className="artist-name">{artist.name}</span>
@@ -153,7 +186,11 @@ export default function Artists() {
         )}
 
         {error && <p className="error">{error}</p>}
-        {notice && <p className="error">{notice}</p>}
+        {notice && (
+          <p className="muted" role="status">
+            {notice}
+          </p>
+        )}
 
         {subscriptions && subscriptions.length > 0 && (
           <>
@@ -169,7 +206,7 @@ export default function Artists() {
                     <ArtistImage artist={artist} />
                   </a>
                   <span className="artist-name">{artist.name}</span>
-                  <button className="danger" onClick={() => unsubscribe(artist)}>
+                  <button className="danger" onClick={() => unsubscribe(artist)} aria-label={`Remove ${artist.name}`}>
                     Remove
                   </button>
                 </li>

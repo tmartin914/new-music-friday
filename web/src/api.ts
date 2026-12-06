@@ -179,7 +179,10 @@ export class ApiError extends Error {
   }
 }
 
-export type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>
+type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>
+
+/** The parts of an RFC 9457 problem body the app reads; any field may be missing. */
+type Problem = { detail?: unknown; type?: unknown }
 
 export function useApi(): ApiRequest {
   const { getAccessTokenSilently } = useAuth0()
@@ -197,11 +200,11 @@ export function useApi(): ApiRequest {
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       })
       if (!response.ok) {
-        const problem = await response.json().catch(() => null)
+        const problem: Problem | null = await response.json().catch(() => null)
         throw new ApiError(
-          problem?.detail ?? `${response.status} ${response.statusText}`,
+          typeof problem?.detail === 'string' ? problem.detail : `${response.status} ${response.statusText}`,
           response.status,
-          problem?.type ?? null,
+          typeof problem?.type === 'string' ? problem.type : null,
         )
       }
       const text = await response.text()

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 const STEPS = ['Connecting to Spotify', 'Gathering New Releases', 'Updating Playlist']
 const STEP_MS = 1200
@@ -28,17 +28,31 @@ export default function PlaylistModal({ creating, outcome, onClose }: Props) {
     return () => clearTimeout(timer)
   }, [step, outcome, finished])
 
+  // Closing mid-build is fine: the build carries on and the card reports how it went.
   useEffect(() => {
-    if (!finished) return
     const close = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
     document.addEventListener('keydown', close)
     return () => document.removeEventListener('keydown', close)
-  }, [finished, onClose])
+  }, [onClose])
+
+  const dialog = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog.current?.focus()
+    return () => opener?.focus()
+  }, [])
 
   return (
     <div className="modal-backdrop">
       {finished && outcome?.ok && <Confetti />}
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="playlist-modal-title">
+      <div
+        ref={dialog}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="playlist-modal-title"
+        tabIndex={-1}
+      >
         {!finished || !outcome ? (
           <>
             <h3 id="playlist-modal-title">{creating ? 'Creating' : 'Updating'} Your Playlist</h3>

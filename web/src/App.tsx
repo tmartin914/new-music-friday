@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { ApiError, EMAIL_NOT_VERIFIED, useApi, type Flags, type Me } from './api'
-import AdminPage from './AdminPage'
 import Artists from './Artists'
 import ConcertsCard from './ConcertsCard'
 import DeleteAccountCard from './DeleteAccountCard'
@@ -14,6 +13,9 @@ import Link from './Link'
 import { currentView, onNavigate, PATHS, type View } from './router'
 import { zipPromptSkipped } from './settings'
 import ZipPrompt from './ZipPrompt'
+
+/** Only admins open it, so everyone else skips downloading it. */
+const AdminPage = lazy(() => import('./AdminPage'))
 
 const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
 
@@ -78,28 +80,31 @@ function App() {
 
   const [slowLoad, setSlowLoad] = useState(false)
 
-  const loadUser = useCallback(() => {
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let cancelled = false
+    let retry: ReturnType<typeof setTimeout> | undefined
     const deadline = Date.now() + WAKE_DEADLINE_MS
-    const attempt = (): Promise<void> =>
+    const attempt = () =>
       Promise.all([api<Me>('/me'), api<Flags>('/me/flags')])
         .then(([me, flags]) => {
+          if (cancelled) return
           setMe(me)
           setFlags(flags)
         })
         .catch((e: Error) => {
-          if (stillWaking(e) && Date.now() < deadline) {
-            return new Promise<void>((resolve) => setTimeout(resolve, WAKE_RETRY_MS)).then(attempt)
-          }
-          if (e instanceof ApiError && e.type === EMAIL_NOT_VERIFIED) setUnverified(true)
+          if (cancelled) return
+          if (stillWaking(e) && Date.now() < deadline) retry = setTimeout(attempt, WAKE_RETRY_MS)
+          else if (e instanceof ApiError && e.type === EMAIL_NOT_VERIFIED) setUnverified(true)
           else if (stillWaking(e)) setApiError("The server didn't wake up. Try again in a minute.")
           else setApiError(e.message)
         })
-    return attempt()
-  }, [api])
-
-  useEffect(() => {
-    if (isAuthenticated) loadUser()
-  }, [isAuthenticated, loadUser])
+    attempt()
+    return () => {
+      cancelled = true
+      clearTimeout(retry)
+    }
+  }, [isAuthenticated, api])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -109,6 +114,10 @@ function App() {
 
   const page: View = view === 'admin' && me && !me.roles.includes('ADMIN') ? 'home' : view
   const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
+
+  useEffect(() => {
+    document.title = page === 'home' ? TITLES.home : `${TITLES[page]} · ${TITLES.home}`
+  }, [page])
 
   if (view === 'privacy') return <PrivacyPage />
 
@@ -154,7 +163,7 @@ function App() {
             </>
           ) : (
             <Link className="back-link" href={PATHS.home}>
-              Back to my artists
+              Back to My Artists
             </Link>
           )}
         </div>
@@ -164,7 +173,11 @@ function App() {
             Waking up the server. It sleeps when nobody's using it, so this can take up to a minute.
           </p>
         )}
-        {me && page === 'admin' && <AdminPage onNotice={setNotice} />}
+        {me && page === 'admin' && (
+          <Suspense fallback={<p className="muted">Loading…</p>}>
+            <AdminPage onNotice={setNotice} />
+          </Suspense>
+        )}
         {me && page === 'settings' && (
           <div className="stack">
             <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
