@@ -23,6 +23,17 @@ public interface ReleaseRepository extends JpaRepository<Release, Long> {
 	void insertTrack(Long releaseId, String spotifyUri, String name, String artistSpotifyIds, int discNumber,
 			int trackNumber);
 
+	/** The user's artists' releases dated in (since, until] whose tracks were never fetched. */
+	@Query(nativeQuery = true, value = """
+			SELECT r.* FROM releases r
+			WHERE r.tracks_fetched_at IS NULL AND r.release_date > :since AND r.release_date <= :until
+			  AND EXISTS (
+			      SELECT 1 FROM release_artists ra JOIN subscriptions s ON s.artist_id = ra.artist_id
+			      WHERE ra.release_id = r.id AND s.user_id = :userId)
+			ORDER BY r.release_date DESC
+			""")
+	List<Release> findMissingTracks(Long userId, LocalDate since, LocalDate until);
+
 	/**
 	 * Track URIs for a user's playlist: tracks from releases dated in (since, until] that credit any artist the user
 	 * follows, newest release first. A single that later lands on an album gets a new URI, so tracks are also

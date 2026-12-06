@@ -92,6 +92,26 @@ public class ReleaseService {
 		return new RefreshResult(artistsToCheck.size(), failures, seen, rateLimited);
 	}
 
+	/**
+	 * Fetches tracks for the user's releases stored without them, which happens when a refresh stops between storing a
+	 * release and fetching its tracks. Best effort: stops at a rate limit and skips a release that fails.
+	 */
+	public void fetchMissingTracks(Long userId, LocalDate since, LocalDate until) {
+		for (Release release : releases.findMissingTracks(userId, since, until)) {
+			try {
+				List<SpotifyTrack> tracks = spotify.albumTracks(release.getSpotifyAlbumId());
+				transaction.executeWithoutResult(status -> storeTracks(release.getId(), tracks));
+			}
+			catch (SpotifyRateLimitedException e) {
+				log.warn("Stopping missing-track fetch: {}", e.getBody().getDetail());
+				return;
+			}
+			catch (RuntimeException e) {
+				log.warn("Could not fetch tracks for release {} ({})", release.getId(), release.getName(), e);
+			}
+		}
+	}
+
 	public List<String> playlistTrackUris(Long userId, LocalDate since, LocalDate until) {
 		return releases.findPlaylistTrackUris(userId, since, until);
 	}

@@ -162,6 +162,7 @@ public class PlaylistService {
 				update(userId, saved -> saved.rotateRefreshToken(rotated));
 			}
 			String accessToken = tokens.accessToken();
+			releases.fetchMissingTracks(userId, since, until);
 			List<String> uris = releases.playlistTrackUris(userId, since, until);
 			SpotifyUserClient.Playlist playlist = Optional.ofNullable(connection.getPlaylistId())
 				.flatMap(id -> client.getPlaylist(accessToken, id))

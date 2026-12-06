@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.tylermartin.nmf.IntegrationTest;
+import dev.tylermartin.nmf.releases.ReleaseService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
@@ -45,6 +46,9 @@ class SpotifyClientTest extends IntegrationTest {
 
 	@Autowired
 	SpotifyClient client;
+
+	@Autowired
+	ReleaseService releases;
 
 	@BeforeEach
 	void resetFake() {
@@ -136,6 +140,38 @@ class SpotifyClientTest extends IntegrationTest {
 		assertThat(jdbc.sql("SELECT rate_limited FROM spotify_call_counts WHERE endpoint = 'album-tracks'")
 			.query(Integer.class)
 			.single()).isEqualTo(1);
+	}
+
+	@Test
+	void releasesStoredWithoutTracksGetThemBeforeAPlaylistBuild() {
+		long user = userId(USER_SUB);
+		long artist = jdbc.sql("INSERT INTO artists (spotify_id, name) VALUES ('tyga', 'Tyga') RETURNING id")
+			.query(Long.class)
+			.single();
+		jdbc.sql("INSERT INTO subscriptions (user_id, artist_id) VALUES (:user, :artist)")
+			.param("user", user)
+			.param("artist", artist)
+			.update();
+		long release = jdbc.sql("""
+				INSERT INTO releases (spotify_album_id, name, type, total_tracks, release_date, credited_artists)
+				VALUES ('birky', 'Birky', 'SINGLE', 1, '2026-12-04', '{Tyga}') RETURNING id
+				""").query(Long.class).single();
+		jdbc.sql("INSERT INTO release_artists (release_id, artist_id, position) VALUES (:release, :artist, 0)")
+			.param("release", release)
+			.param("artist", artist)
+			.update();
+		respond("/v1/albums/birky/tracks", 200, """
+				{"items": [{"uri": "spotify:track:birky", "name": "Birky", "disc_number": 1, "track_number": 1,
+				  "artists": [{"id": "tyga", "name": "Tyga"}]}], "next": null}
+				""");
+		LocalDate since = LocalDate.parse("2026-11-06");
+		LocalDate until = LocalDate.parse("2026-12-06");
+
+		releases.fetchMissingTracks(user, since, until);
+		releases.fetchMissingTracks(user, since, until);
+
+		assertThat(releases.playlistTrackUris(user, since, until)).containsExactly("spotify:track:birky");
+		assertThat(requestsTo("/v1/albums/birky/tracks")).as("fetched once").hasSize(1);
 	}
 
 	private static void respond(String path, int status, String body) {
