@@ -174,6 +174,31 @@ class SpotifyClientTest extends IntegrationTest {
 		assertThat(requestsTo("/v1/albums/birky/tracks")).as("fetched once").hasSize(1);
 	}
 
+	@Test
+	void aMissingTrackFetchThatFailsFailsLoudly() {
+		long user = userId(USER_SUB);
+		long artist = jdbc.sql("INSERT INTO artists (spotify_id, name) VALUES ('tyga', 'Tyga') RETURNING id")
+			.query(Long.class)
+			.single();
+		jdbc.sql("INSERT INTO subscriptions (user_id, artist_id) VALUES (:user, :artist)")
+			.param("user", user)
+			.param("artist", artist)
+			.update();
+		long release = jdbc.sql("""
+				INSERT INTO releases (spotify_album_id, name, type, total_tracks, release_date, credited_artists)
+				VALUES ('broken', 'Balcony', 'SINGLE', 1, '2026-11-13', '{Tyga}') RETURNING id
+				""").query(Long.class).single();
+		jdbc.sql("INSERT INTO release_artists (release_id, artist_id, position) VALUES (:release, :artist, 0)")
+			.param("release", release)
+			.param("artist", artist)
+			.update();
+		respond("/v1/albums/broken/tracks", 404, "{\"error\": {\"status\": 404}}");
+
+		assertThatThrownBy(() -> releases.fetchMissingTracks(user, LocalDate.parse("2026-11-06"),
+				LocalDate.parse("2026-12-06")))
+			.hasMessageContaining("Balcony");
+	}
+
 	private static void respond(String path, int status, String body) {
 		respond(path, status, body, Map.of());
 	}

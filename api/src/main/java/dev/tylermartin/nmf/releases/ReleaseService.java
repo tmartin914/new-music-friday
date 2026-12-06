@@ -94,21 +94,22 @@ public class ReleaseService {
 
 	/**
 	 * Fetches tracks for the user's releases stored without them, which happens when a refresh stops between storing a
-	 * release and fetching its tracks. Best effort: stops at a rate limit and skips a release that fails.
+	 * release and fetching its tracks. Throws on the first failure, so a playlist is never built from a partial set.
 	 */
 	public void fetchMissingTracks(Long userId, LocalDate since, LocalDate until) {
 		for (Release release : releases.findMissingTracks(userId, since, until)) {
+			List<SpotifyTrack> tracks;
 			try {
-				List<SpotifyTrack> tracks = spotify.albumTracks(release.getSpotifyAlbumId());
-				transaction.executeWithoutResult(status -> storeTracks(release.getId(), tracks));
+				tracks = spotify.albumTracks(release.getSpotifyAlbumId());
 			}
 			catch (SpotifyRateLimitedException e) {
-				log.warn("Stopping missing-track fetch: {}", e.getBody().getDetail());
-				return;
+				throw e;
 			}
 			catch (RuntimeException e) {
-				log.warn("Could not fetch tracks for release {} ({})", release.getId(), release.getName(), e);
+				throw new IllegalStateException(
+						"Couldn't get the tracks for \"%s\": %s".formatted(release.getName(), e.getMessage()), e);
 			}
+			transaction.executeWithoutResult(status -> storeTracks(release.getId(), tracks));
 		}
 	}
 
