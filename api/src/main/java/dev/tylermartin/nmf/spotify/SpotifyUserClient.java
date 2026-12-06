@@ -87,7 +87,7 @@ public class SpotifyUserClient {
 				.uri("/playlists/{id}?fields=id,external_urls", playlistId)
 				.headers(headers -> headers.setBearerAuth(accessToken))
 				.retrieve()
-				.body(Playlist.class)));
+				.body(Playlist.class), true));
 		}
 		catch (SpotifyException e) {
 			if (e.getCause() instanceof HttpClientErrorException.NotFound) {
@@ -158,8 +158,12 @@ public class SpotifyUserClient {
 	}
 
 	private <T> T call(String endpoint, Supplier<T> request) {
+		return call(endpoint, request, false);
+	}
+
+	private <T> T call(String endpoint, Supplier<T> request, boolean notFoundExpected) {
 		try {
-			return http.withRateLimitRetry(endpoint, request);
+			return http.withRateLimitRetry(endpoint, request, notFoundExpected);
 		}
 		catch (HttpClientErrorException.Unauthorized e) {
 			throw new SpotifyAuthorizationRevokedException(e);

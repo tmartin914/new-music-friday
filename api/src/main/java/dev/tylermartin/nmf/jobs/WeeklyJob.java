@@ -38,8 +38,6 @@ public class WeeklyJob {
 	private static final Logger log = LoggerFactory.getLogger(WeeklyJob.class);
 	/** Lets a retried run skip artists the failed attempt already checked. */
 	private static final Duration WEEKLY_REFRESH_SKIP = Duration.ofHours(1);
-	/** An artist someone else just followed (or a follow undone and redone) doesn't need fetching again. */
-	private static final Duration FOLLOW_REFRESH_SKIP = Duration.ofHours(6);
 
 	private final JobRunRepository jobRuns;
 	private final EmailDeliveryRepository deliveries;
@@ -121,7 +119,7 @@ public class WeeklyJob {
 	void onArtistFollowed(ArtistFollowed event) {
 		executor.execute(() -> artists.findById(event.artistId()).ifPresent(artist -> {
 			RefreshResult refresh = releaseService.refresh(List.of(artist),
-					today().minusDays(properties.releaseLookbackDays()), FOLLOW_REFRESH_SKIP);
+					today().minusDays(properties.releaseLookbackDays()), ArtistFollowed.REFRESH_SKIP);
 			if (refresh.artistFailures() > 0) {
 				log.info("Releases for newly followed {} will be fetched by the next weekly run", artist.getName());
 			}

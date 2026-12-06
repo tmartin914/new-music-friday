@@ -22,7 +22,7 @@ const SPOTIFY_OUTCOMES: Record<string, string> = {
   cancelled: 'Spotify connection cancelled',
   expired: 'That Spotify sign-in link expired. Try connecting again.',
   'not-approved': "Your Spotify access isn't approved",
-  error: "Couldn't connect Spotify. Try again.",
+  error: "Couldn't connect Spotify. We've been notified. Try again in a few minutes.",
 }
 
 /** Reads and clears the result the API appends when Spotify sign-in redirects back here. */

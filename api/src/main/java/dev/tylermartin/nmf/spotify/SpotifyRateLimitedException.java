@@ -9,7 +9,10 @@ public class SpotifyRateLimitedException extends SpotifyException {
 	private final Duration retryAfter;
 
 	public SpotifyRateLimitedException(String endpoint, Duration retryAfter, Throwable cause) {
-		super("Spotify rate limit hit (" + endpoint + "); try again in " + describe(retryAfter), cause);
+		super("Spotify rate limit hit (" + endpoint + "); try again in " + describe(retryAfter),
+				"Spotify is limiting our requests right now, so that didn't go through. We've been notified. Try again in "
+						+ describe(retryAfter) + ".",
+				cause);
 		this.endpoint = endpoint;
 		this.retryAfter = retryAfter;
 	}

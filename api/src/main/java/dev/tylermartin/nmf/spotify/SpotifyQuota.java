@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +57,13 @@ public class SpotifyQuota {
 	SpotifyQuota(JdbcClient jdbc, Clock clock) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+	}
+
+	/** When the endpoint's rate-limit pause ends, if it's paused now. */
+	public Optional<Instant> pausedUntil(String endpoint) {
+		loadOnce();
+		Instant until = blockedUntil.get(endpoint);
+		return until != null && clock.instant().isBefore(until) ? Optional.of(until) : Optional.empty();
 	}
 
 	/** Throws if the endpoint is paused. */

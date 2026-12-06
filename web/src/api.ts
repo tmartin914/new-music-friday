@@ -61,7 +61,8 @@ export type Artist = {
   spotifyUrl: string
 }
 
-export type Subscription = Artist & { subscribedAt: string }
+/** notice: set on a new follow whose releases can't be checked yet */
+export type Subscription = Artist & { subscribedAt: string; notice: string | null }
 
 export type SpotifyAccess = 'NONE' | 'PENDING' | 'APPROVED' | 'DENIED' | 'REVOKED'
 

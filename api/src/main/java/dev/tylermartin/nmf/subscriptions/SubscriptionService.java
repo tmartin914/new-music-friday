@@ -4,7 +4,11 @@ import dev.tylermartin.nmf.artists.Artist;
 import dev.tylermartin.nmf.artists.ArtistService;
 import dev.tylermartin.nmf.limits.Limit;
 import dev.tylermartin.nmf.limits.UsageLimits;
+import dev.tylermartin.nmf.spotify.SpotifyClient;
+import dev.tylermartin.nmf.spotify.SpotifyQuota;
 import dev.tylermartin.nmf.users.User;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,13 +27,17 @@ public class SubscriptionService {
 	private final ArtistService artistService;
 	private final ApplicationEventPublisher events;
 	private final UsageLimits limits;
+	private final SpotifyQuota quota;
+	private final Clock clock;
 
 	public SubscriptionService(SubscriptionRepository subscriptions, ArtistService artistService,
-			ApplicationEventPublisher events, UsageLimits limits) {
+			ApplicationEventPublisher events, UsageLimits limits, SpotifyQuota quota, Clock clock) {
 		this.subscriptions = subscriptions;
 		this.artistService = artistService;
 		this.events = events;
 		this.limits = limits;
+		this.quota = quota;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
@@ -51,13 +59,26 @@ public class SubscriptionService {
 		limits.check(user.getId(), admin, Limit.ARTIST_FOLLOW);
 		Artist artist = artistService.findOrFetch(spotifyArtistId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown Spotify artist " + spotifyArtistId));
-		if (subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0) {
+		boolean followed = subscriptions.insertIfAbsent(user.getId(), artist.getId()) > 0;
+		if (followed) {
 			if (!admin) {
 				limits.record(user.getId(), Limit.ARTIST_FOLLOW);
 			}
 			events.publishEvent(new ArtistFollowed(user.getId(), artist.getId()));
 		}
-		return subscriptions.findForUser(user.getId(), artist.getId()).map(SubscriptionResponse::from).orElseThrow();
+		SubscriptionResponse response = subscriptions.findForUser(user.getId(), artist.getId())
+			.map(SubscriptionResponse::from)
+			.orElseThrow();
+		return followed && releasesWillWait(artist) ? response.withNotice(("Spotify is limiting our requests right "
+				+ "now, so %s's new releases will be checked in Friday's run instead of now. We've been notified.")
+			.formatted(artist.getName())) : response;
+	}
+
+	/** The follow can't fetch the artist's releases now because Spotify paused the endpoint and they're not fresh. */
+	private boolean releasesWillWait(Artist artist) {
+		Instant checkedAt = artist.getReleasesCheckedAt();
+		boolean fresh = checkedAt != null && checkedAt.isAfter(clock.instant().minus(ArtistFollowed.REFRESH_SKIP));
+		return !fresh && quota.pausedUntil(SpotifyClient.ARTIST_ALBUMS).isPresent();
 	}
 
 	public void unsubscribe(User user, String spotifyArtistId) {

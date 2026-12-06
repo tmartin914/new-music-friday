@@ -14,6 +14,7 @@ export default function Artists() {
   const [lastAddedId, setLastAddedId] = useState<string | null>(null)
   const [removed, setRemoved] = useState<Artist | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
 
@@ -74,8 +75,10 @@ export default function Artists() {
 
   const subscribe = async (artist: Artist) => {
     setError(null)
+    setNotice(null)
     try {
-      await api(`/me/subscriptions/${artist.spotifyId}`, { method: 'PUT' })
+      const followed = await api<Subscription>(`/me/subscriptions/${artist.spotifyId}`, { method: 'PUT' })
+      setNotice(followed.notice)
       setLastAddedId(artist.spotifyId)
       await loadSubscriptions()
     } catch (e) {
@@ -150,6 +153,7 @@ export default function Artists() {
         )}
 
         {error && <p className="error">{error}</p>}
+        {notice && <p className="error">{notice}</p>}
 
         {subscriptions && subscriptions.length > 0 && (
           <>

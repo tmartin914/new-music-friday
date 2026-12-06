@@ -79,7 +79,7 @@ public class ReleaseService {
 			}
 			catch (SpotifyRateLimitedException e) {
 				int remaining = artistsToCheck.size() - i;
-				log.warn("Stopping release refresh: {} ({} artists not checked)", e.getBody().getDetail(), remaining);
+				log.warn("Stopping release refresh: {} ({} artists not checked)", e.getMessage(), remaining);
 				failures += remaining;
 				rateLimited = true;
 				break;
@@ -98,17 +98,7 @@ public class ReleaseService {
 	 */
 	public void fetchMissingTracks(Long userId, LocalDate since, LocalDate until) {
 		for (Release release : releases.findMissingTracks(userId, since, until)) {
-			List<SpotifyTrack> tracks;
-			try {
-				tracks = spotify.albumTracks(release.getSpotifyAlbumId());
-			}
-			catch (SpotifyRateLimitedException e) {
-				throw e;
-			}
-			catch (RuntimeException e) {
-				throw new IllegalStateException(
-						"Couldn't get the tracks for \"%s\": %s".formatted(release.getName(), e.getMessage()), e);
-			}
+			List<SpotifyTrack> tracks = spotify.albumTracks(release.getSpotifyAlbumId());
 			transaction.executeWithoutResult(status -> storeTracks(release.getId(), tracks));
 		}
 	}

@@ -2,6 +2,12 @@ package dev.tylermartin.nmf.spotify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.tylermartin.nmf.IntegrationTest;
@@ -196,7 +202,18 @@ class SpotifyClientTest extends IntegrationTest {
 
 		assertThatThrownBy(() -> releases.fetchMissingTracks(user, LocalDate.parse("2026-11-06"),
 				LocalDate.parse("2026-12-06")))
-			.hasMessageContaining("Balcony");
+			.isInstanceOfSatisfying(SpotifyException.class,
+					e -> assertThat(e.getBody().getDetail()).isEqualTo(SpotifyException.USER_MESSAGE));
+		verify(mailer, timeout(5000)).sendToAdmin(eq("Spotify album-tracks failed: HTTP 404"),
+				contains("Endpoint: album-tracks"));
+	}
+
+	@Test
+	void anExpectedNotFoundIsNotAFailure() {
+		respond("/v1/artists/gone", 404, "{\"error\": {\"status\": 404}}");
+
+		assertThat(client.getArtist("gone")).isEmpty();
+		verify(mailer, after(500).never()).sendToAdmin(anyString(), anyString());
 	}
 
 	private static void respond(String path, int status, String body) {

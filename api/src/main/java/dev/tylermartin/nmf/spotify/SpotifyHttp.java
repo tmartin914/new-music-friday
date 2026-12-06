@@ -18,14 +18,17 @@ class SpotifyHttp {
 	private final RestClient api;
 	private final RestClient accounts;
 	private final SpotifyQuota quota;
+	private final SpotifyFailureAlerts alerts;
 
-	SpotifyHttp(RestClient.Builder builder, SpotifyProperties properties, SpotifyQuota quota) {
+	SpotifyHttp(RestClient.Builder builder, SpotifyProperties properties, SpotifyQuota quota,
+			SpotifyFailureAlerts alerts) {
 		var requestFactory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
 		requestFactory.setReadTimeout(Duration.ofSeconds(10));
 		this.api = builder.clone().requestFactory(requestFactory).baseUrl(properties.apiUrl()).build();
 		this.accounts = builder.clone().requestFactory(requestFactory).baseUrl(properties.accountsUrl()).build();
 		this.quota = quota;
+		this.alerts = alerts;
 	}
 
 	RestClient api() {
@@ -36,12 +39,19 @@ class SpotifyHttp {
 		return accounts;
 	}
 
+	/** {@link #withRateLimitRetry(String, Supplier, boolean)} for calls where a 404 is a failure. */
+	<T> T withRateLimitRetry(String endpoint, Supplier<T> request) {
+		return withRateLimitRetry(endpoint, request, false);
+	}
+
 	/**
 	 * Counts the call and waits out short 429 rate limits. A long one pauses just that endpoint until it passes, since
-	 * calling during the penalty may extend it. Other errors propagate unchanged.
+	 * calling during the penalty may extend it. Every failure emails the admin (except a 404 the caller expects) and
+	 * propagates unchanged. A call refused because the endpoint is already paused isn't emailed again.
 	 * @param endpoint a stable name for the Spotify endpoint, since Spotify's quotas are per endpoint
+	 * @param notFoundExpected the caller treats a 404 as an answer (e.g. a deleted playlist), not a failure
 	 */
-	<T> T withRateLimitRetry(String endpoint, Supplier<T> request) {
+	<T> T withRateLimitRetry(String endpoint, Supplier<T> request, boolean notFoundExpected) {
 		quota.checkNotBlocked(endpoint);
 		for (int attempt = 1;; attempt++) {
 			quota.recordCall(endpoint);
@@ -52,9 +62,20 @@ class SpotifyHttp {
 				Duration retryAfter = retryAfter(e);
 				if (attempt >= MAX_ATTEMPTS || retryAfter.compareTo(MAX_RETRY_AFTER) > 0) {
 					quota.block(endpoint, retryAfter, e.getResponseBodyAsString());
+					alerts.failed(endpoint, e);
 					throw new SpotifyRateLimitedException(endpoint, retryAfter, e);
 				}
 				sleep(retryAfter);
+			}
+			catch (HttpClientErrorException.NotFound e) {
+				if (!notFoundExpected) {
+					alerts.failed(endpoint, e);
+				}
+				throw e;
+			}
+			catch (RuntimeException e) {
+				alerts.failed(endpoint, e);
+				throw e;
 			}
 		}
 	}
