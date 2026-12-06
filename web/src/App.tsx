@@ -7,6 +7,8 @@ import ConcertsCard from './ConcertsCard'
 import ProfileMenu from './ProfileMenu'
 import SettingsCard from './SettingsCard'
 import SpotifyCard from './SpotifyCard'
+import { zipPromptSkipped } from './settings'
+import ZipPrompt from './ZipPrompt'
 
 const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
 
@@ -31,11 +33,15 @@ function takeSpotifyOutcome(): string | null {
 
 const initialNotice = takeSpotifyOutcome()
 
-export type View = 'home' | 'admin'
+export type View = 'home' | 'settings' | 'admin'
 
 function viewFromHash(): View {
-  return window.location.hash === '#admin' ? 'admin' : 'home'
+  if (window.location.hash === '#admin') return 'admin'
+  if (window.location.hash === '#settings') return 'settings'
+  return 'home'
 }
+
+const TITLES: Record<View, string> = { home: 'New Music Friday', settings: 'Settings', admin: 'Admin' }
 
 function App() {
   const { isLoading, isAuthenticated, error, loginWithRedirect } = useAuth0()
@@ -45,6 +51,7 @@ function App() {
   const [apiError, setApiError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(initialNotice)
   const [view, setView] = useState<View>(viewFromHash)
+  const [zipSkipped, setZipSkipped] = useState(false)
 
   useEffect(() => {
     const onHashChange = () => setView(viewFromHash())
@@ -62,7 +69,8 @@ function App() {
       .catch((e: Error) => setApiError(e.message))
   }, [isAuthenticated, api])
 
-  const isAdminView = view === 'admin' && !!me?.roles.includes('ADMIN')
+  const page: View = view === 'admin' && !me?.roles.includes('ADMIN') ? 'home' : view
+  const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
 
   if (isLoading) return <div className="centered muted">Loading…</div>
 
@@ -91,31 +99,34 @@ function App() {
         </div>
       )}
       <main>
-        <h1>{isAdminView ? 'Admin' : 'New Music Friday'}</h1>
+        <h1>{TITLES[page]}</h1>
         <div className="intro">
-          {isAdminView ? (
-            <a className="back-link" href="#">
-              Back to my artists
-            </a>
-          ) : (
+          {page === 'home' ? (
             <>
               <p className="tagline">{TAGLINE}</p>
               <p className="tagline">Only music released since last Friday</p>
             </>
+          ) : (
+            <a className="back-link" href="#">
+              Back to my artists
+            </a>
           )}
         </div>
         {apiError && <p className="error">{apiError}</p>}
-        {me &&
-          (isAdminView ? (
-            <AdminPage onNotice={setNotice} />
-          ) : (
-            <div className="stack">
-              <Artists />
-              {flags.concerts && <ConcertsCard me={me} onNotice={setNotice} />}
-              <SpotifyCard playlistsPaused={flags['playlist-build'] === false} onNotice={setNotice} />
-              <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
-            </div>
-          ))}
+        {me && page === 'admin' && <AdminPage onNotice={setNotice} />}
+        {me && page === 'settings' && (
+          <SettingsCard me={me} showConcertSettings={!!flags.concerts} onSaved={setMe} onNotice={setNotice} />
+        )}
+        {me && page === 'home' && askForZip && (
+          <ZipPrompt me={me} onSaved={setMe} onSkip={() => setZipSkipped(true)} />
+        )}
+        {me && page === 'home' && !askForZip && (
+          <div className="stack">
+            <Artists />
+            {flags.concerts && <ConcertsCard me={me} onNotice={setNotice} />}
+            <SpotifyCard playlistsPaused={flags['playlist-build'] === false} onNotice={setNotice} />
+          </div>
+        )}
       </main>
     </>
   )

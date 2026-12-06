@@ -48,7 +48,9 @@ export default function ConcertsCard({ me, onNotice }: Props) {
     <div className="card concerts-card">
       <h2>Shows Near You</h2>
       {!me.zip ? (
-        <p className="muted">Add your zip code in Settings to see your artists' upcoming shows nearby.</p>
+        <p className="muted">
+          Add your zip code in <a href="#settings">Settings</a> to see your artists' upcoming shows nearby.
+        </p>
       ) : concerts === null ? (
         !error && <p className="muted">Loading…</p>
       ) : concerts.length === 0 ? (

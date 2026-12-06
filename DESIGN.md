@@ -7,7 +7,7 @@ Multi-user rebuild of `~/Documents/projects/spotify/NewMusicFriday` (Node, singl
 - Anyone can sign up (Auth0). Users search Spotify artists and subscribe.
 - Every Friday 8:00am New York time, each user gets an email: one card per artist with new albums/EPs/singles (links to Spotify), plus newly announced Ticketmaster shows near their location.
 - Release rules same as today: email lists what's new since last Friday; playlist covers the last 30 days.
-- Users set a zip code + radius at signup and can change it in Settings.
+- Users set a zip code + radius at signup and can change it in Settings. The signup prompt only appears when concerts are on for the user and can be skipped (remembered per device).
 - Optional: request Spotify access. Connecting Spotify only adds one thing: a playlist rebuilt in their own Spotify account each Friday. Without it there's no playlist, just links.
 - Every email has a one-click unsubscribe link.
 
@@ -53,7 +53,7 @@ Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate f
 
 ## Architecture
 
-- **Frontend:** React (Vite) served as static assets by a Cloudflare Worker (Cloudflare's current recommendation over Pages; `cf` CLI, `web/cloudflare.config.ts`). The same Worker's cron triggers start the weekly run, replacing cron-job.org: one less account, and the schedule lives in the repo. Auth0 React SDK; sends the Auth0 access token to the API. Pages: My artists, Spotify (request/connect), Settings (zip, radius, unsubscribe), Admin (access requests, users, job runs, feature flags, audit log).
+- **Frontend:** React (Vite) served as static assets by a Cloudflare Worker (Cloudflare's current recommendation over Pages; `cf` CLI, `web/cloudflare.config.ts`). The same Worker's cron triggers start the weekly run, replacing cron-job.org: one less account, and the schedule lives in the repo. Auth0 React SDK; sends the Auth0 access token to the API. Pages (hash routes, reached from the profile menu): My artists with the Spotify and concerts cards, Settings (`#settings`: zip, radius, unsubscribe), Admin (`#admin`: access requests, users, job runs, feature flags, audit log).
 - **API:** Spring Boot (latest LTS Java + latest Spring Boot from start.spring.io), Maven, Docker, hosted on Render free tier (sleeps when idle; cron call wakes it).
 - **Auth:** Auth0 (free tier; users can sign in with Google through it). API is an OAuth2 resource server validating Auth0 JWTs, including audience. Roles `USER` / `ADMIN` from a token claim (Auth0 role + Action). `@PreAuthorize` on admin endpoints. Spotify approval is data in Postgres, not a role.
 - **DB:** Postgres (Docker locally, Neon free tier live). Flyway owns the schema; Hibernate `ddl-auto=validate`. Spring Data JPA.

@@ -58,17 +58,9 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
               </small>
             </div>
           )}
-          {isAdmin && (
-            <button
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                window.location.hash = view === 'admin' ? '' : 'admin'
-              }}
-            >
-              {view === 'admin' ? 'My Artists' : 'Admin'}
-            </button>
-          )}
+          {view !== 'home' && <MenuLink hash="" label="My Artists" onClick={() => setOpen(false)} />}
+          {view !== 'settings' && <MenuLink hash="settings" label="Settings" onClick={() => setOpen(false)} />}
+          {isAdmin && view !== 'admin' && <MenuLink hash="admin" label="Admin" onClick={() => setOpen(false)} />}
           {isAdmin && (
             <button role="menuitem" onClick={sendTestEmail} disabled={sending}>
               Send Me a Test Email
@@ -80,5 +72,19 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
         </div>
       )}
     </div>
+  )
+}
+
+function MenuLink({ hash, label, onClick }: { hash: string; label: string; onClick: () => void }) {
+  return (
+    <button
+      role="menuitem"
+      onClick={() => {
+        onClick()
+        window.location.hash = hash
+      }}
+    >
+      {label}
+    </button>
   )
 }

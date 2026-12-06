@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useApi, type Me, type Settings } from './api'
-
-const RADIUS_OPTIONS = [10, 25, 50, 100, 250]
+import LocationFields from './LocationFields'
+import { isValidZip } from './settings'
 
 type Props = {
   me: Me
@@ -19,7 +19,7 @@ export default function SettingsCard({ me, showConcertSettings, onSaved, onNotic
   const [error, setError] = useState<string | null>(null)
 
   const changed = zip !== (me.zip ?? '') || radiusMiles !== me.radiusMiles || emailsEnabled === me.unsubscribed
-  const zipValid = zip === '' || /^\d{5}$/.test(zip)
+  const zipValid = isValidZip(zip)
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -44,30 +44,7 @@ export default function SettingsCard({ me, showConcertSettings, onSaved, onNotic
         Send me the weekly email on Fridays
       </label>
       {showConcertSettings && (
-        <div className="fields">
-          <label>
-            Zip Code
-            <input
-              inputMode="numeric"
-              maxLength={5}
-              placeholder="e.g. 10001"
-              value={zip}
-              onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))}
-            />
-          </label>
-          <label>
-            Show Concerts Within
-            <select value={radiusMiles} onChange={(e) => setRadiusMiles(Number(e.target.value))}>
-              {(RADIUS_OPTIONS.includes(radiusMiles) ? RADIUS_OPTIONS : [...RADIUS_OPTIONS, radiusMiles].sort((a, b) => a - b)).map(
-                (miles) => (
-                  <option key={miles} value={miles}>
-                    {miles} miles
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-        </div>
+        <LocationFields zip={zip} radiusMiles={radiusMiles} onZipChange={setZip} onRadiusChange={setRadiusMiles} />
       )}
       {!zipValid && <p className="error">Enter a 5-digit zip code</p>}
       <button className="primary small" type="submit" disabled={busy || !changed || !zipValid}>

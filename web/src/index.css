@@ -489,6 +489,18 @@ main {
   margin-top: 1rem;
 }
 
+.settings-card > p.muted {
+  margin: 0;
+}
+
+.settings-card .actions .primary {
+  margin-top: 0;
+}
+
+.settings-card .actions {
+  margin-top: 1rem;
+}
+
 .settings-card .error {
   margin: 0.5rem 0 0;
 }
