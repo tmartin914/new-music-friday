@@ -129,7 +129,16 @@ export default function Artists() {
                   role="option"
                   aria-selected={subscribed}
                   title={subscribed ? `Remove ${artist.name}` : undefined}
-                  onClick={() => (subscribed ? unsubscribe(artist) : subscribe(artist))}
+                  onClick={() => {
+                    if (subscribed) {
+                      unsubscribe(artist)
+                      return
+                    }
+                    setQuery('')
+                    setResults([])
+                    setSearchOpen(false)
+                    subscribe(artist)
+                  }}
                 >
                   <ArtistImage artist={artist} />
                   <span className="artist-name">{artist.name}</span>
