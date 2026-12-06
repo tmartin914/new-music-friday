@@ -12,6 +12,7 @@ These are deliberate trade-offs for a free-tier, invite-only app; each one names
 
 - **Spotify playlists for 5 users.** Spotify apps in development mode only serve a hand-maintained allowlist (5 people), so playlists start with an access request an admin approves. Everyone else still gets the email. Lifting this needs Spotify's extended quota review.
 - **Small, shared Spotify quota.** Development-mode apps get undocumented per-endpoint quotas; "Get Artist's Albums" locks out for about 24 hours after roughly 80 calls. So new releases are checked on Friday morning, and again only for artists a playlist build has not checked since the previous Friday. Never on page loads or when someone follows an artist. Every call is counted, a lockout pauses that endpoint app-wide, and the admin is emailed on every failure.
+- **Short database retention.** Production Postgres is on Neon's free plan. Point-in-time restore only goes back a few days; there is no separate backup job. A paid Neon plan or an occasional manual export would be the fix if that mattered.
 - **Cold starts.** The API runs on Render's free tier, which sleeps after 15 idle minutes and takes up to a minute to wake. The web app says so and retries; the scheduler waits for it. A paid instance, or an uptime ping, removes it.
 - **Ticketmaster's catalog is thin.** Many artists, especially hip-hop and R&B, have few or no listed US shows, so an empty "Shows Near You" card is common and says so.
 - **US Eastern time.** The Friday run, concert dates and email times assume Eastern. Fine for the current users; per-user time zones would come from settings.
@@ -24,7 +25,7 @@ The app is sized for a few dozen people on free tiers. Album lookups scale with 
 - **Spotify extended quota.** Development mode caps playlists at 5 users and album lookups at about 80 calls a day, and each artist costs 2 calls. Spotify's extended quota review removes the allowlist and raises those daily limits. Until the real limit is known, the Friday run cannot cover a large artist list.
 - **Transactional email.** One Gmail account will throttle or refuse hundreds of messages in a morning. Move sending to a transactional provider. The Friday job already records each send, so a retry still will not email anyone twice.
 - **An always-on API.** Render's free instance sleeps, includes 750 hours a month, and runs the Friday job inside the web process with a pool of 5 database connections. A paid instance that stays awake is the first step. If one Friday run (every artist, then every playlist, then every email) outgrows that process, move the job to its own worker. It is already safe to run again.
-- **A paid database.** Neon free suspends compute, caps storage, and keeps a short restore window. A paid Postgres plan covers that, plus the nightly backup already on the roadmap. More than one API instance should use Neon's pooled connection host.
+- **A paid database.** Neon free suspends compute, caps storage, and keeps a short restore window; there is no off-site backup beyond that. A paid Postgres plan lengthens retention. More than one API instance should use Neon's pooled connection host.
 - **Auth0's paid plan.** The free plan caps monthly active users. Public sign-up also needs our own Google OAuth client on a real domain; `workers.dev` cannot be the verified domain Google requires. Matching one person who uses both Google and email (roadmap) matters before the user list grows.
 - **Retune the per-user limits.** Search, follow, playlist update, and show checks are capped so one person cannot spend the shared Spotify quota. Those defaults were chosen for the small development-mode quota and should be raised once Spotify allows more.
 - **Ticketmaster only if the artist list grows.** Shows are fetched once per artist per week, not once per user. The Discovery API allows 5,000 calls a day, so users are not the limit.
@@ -34,10 +35,8 @@ The app is sized for a few dozen people on free tiers. Album lookups scale with 
 
 Not done yet, roughly in priority order:
 
-- **Web tests.** The API has 70+ integration tests against real Postgres and a fake Spotify; the React app has none yet. First: artist search, the playlist update dialog, and the cold-start retry.
-- **Concurrency tests.** The follow limit and Spotify access approvals are protected by Postgres advisory locks, but no test races two requests against them.
 - **One account per person.** Signing in with email/password and with Google using the same address creates two accounts. Plan: match users by verified email instead of Auth0's per-provider id.
-- **Database backups.** Neon's free plan only keeps a short restore window; a nightly `pg_dump` from CI would add a longer-lived, off-site copy.
+
 ## Local setup
 
 Requirements: JDK 25, Docker, Node 24 (`nvm use`).
