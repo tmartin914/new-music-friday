@@ -61,7 +61,7 @@ public class SubscriptionController {
 	@PreAuthorize("hasRole('ADMIN')")
 	@Operation(summary = "Subscribe to many artists at once",
 			description = "Admin only: it skips the follow limit and looks up every artist on Spotify. Imported artists' "
-					+ "releases are checked by the follow catch-up and the weekly run, not straight away.")
+					+ "releases are checked on Friday and the next playlist build, not straight away.")
 	public ImportResponse importAll(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ImportRequest request) {
 		return subscriptionService.importAll(userService.current(jwt), request.spotifyArtistIds());
 	}

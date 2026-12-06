@@ -1,8 +1,11 @@
 package dev.tylermartin.nmf.jobs;
 
+import dev.tylermartin.nmf.artists.ArtistRepository;
 import dev.tylermartin.nmf.email.WeeklyDigest;
 import dev.tylermartin.nmf.playlists.PlaylistService;
 import dev.tylermartin.nmf.playlists.SpotifyConnected;
+import dev.tylermartin.nmf.releases.ReleaseService;
+import dev.tylermartin.nmf.releases.ReleaseService.RefreshResult;
 import dev.tylermartin.nmf.users.User;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -14,9 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * When playlists get rebuilt: by the weekly run, right after a user connects Spotify, and when a user asks. Every
- * rebuild uses releases already stored; checking artists for new releases is left to the weekly run and to follows,
- * because Spotify's quota for that endpoint is small.
+ * When playlists get rebuilt: by the weekly run, right after a user connects Spotify, and when a user asks. A rebuild
+ * fetches artists who have not been checked since Friday, then builds from what is stored.
  */
 @Service
 public class PlaylistRebuilds {
@@ -24,13 +26,17 @@ public class PlaylistRebuilds {
 	private static final Logger log = LoggerFactory.getLogger(PlaylistRebuilds.class);
 
 	private final PlaylistService playlists;
+	private final ReleaseService releases;
+	private final ArtistRepository artists;
 	private final JobsProperties properties;
 	private final Clock clock;
 	private final TaskExecutor executor;
 
-	public PlaylistRebuilds(PlaylistService playlists, JobsProperties properties, Clock clock,
-			@Qualifier("applicationTaskExecutor") TaskExecutor executor) {
+	public PlaylistRebuilds(PlaylistService playlists, ReleaseService releases, ArtistRepository artists,
+			JobsProperties properties, Clock clock, @Qualifier("applicationTaskExecutor") TaskExecutor executor) {
 		this.playlists = playlists;
+		this.releases = releases;
+		this.artists = artists;
 		this.properties = properties;
 		this.clock = clock;
 		this.executor = executor;
@@ -91,13 +97,15 @@ public class PlaylistRebuilds {
 		}
 	}
 
-	private void rebuild(Long userId, LocalDate runDate) {
+	void rebuild(Long userId, LocalDate runDate) {
+		refreshStale(userId, runDate);
 		playlists.build(userId, properties.releasesSince(runDate), runDate);
 	}
 
 	private void buildWithLease(Long userId) {
 		try {
 			LocalDate runDate = properties.today(clock);
+			refreshStale(userId, runDate);
 			var playlist = playlists.buildWithLease(userId, properties.releasesSince(runDate), runDate);
 			log.info("Built playlist for user {} ({} tracks)", userId, playlist.trackCount());
 		}
@@ -106,6 +114,22 @@ public class PlaylistRebuilds {
 		}
 		finally {
 			playlists.releaseLease(userId);
+		}
+	}
+
+	/**
+	 * Fetches this user's artists whose releases are older than the most recent Friday. A failure is recorded on the
+	 * connection and rethrown, so the playlist is not replaced from a partial fetch.
+	 */
+	private void refreshStale(Long userId, LocalDate runDate) {
+		RefreshResult result = releases.refresh(artists.findAllForUser(userId), properties.releasesSince(runDate),
+				properties.startOfDay(properties.latestFriday(runDate)));
+		if (result.rateLimited() || result.artistFailures() > 0) {
+			String message = result.rateLimited()
+					? "Spotify is limiting album lookups right now, so the playlist wasn't updated"
+					: "Could not fetch releases for every artist, so the playlist wasn't updated";
+			playlists.recordBuildFailure(userId, message);
+			throw new IllegalStateException(message);
 		}
 	}
 

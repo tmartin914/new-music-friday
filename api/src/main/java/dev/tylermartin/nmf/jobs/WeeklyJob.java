@@ -11,7 +11,6 @@ import dev.tylermartin.nmf.releases.ReleaseService.RefreshResult;
 import dev.tylermartin.nmf.subscriptions.ArtistFollowed;
 import dev.tylermartin.nmf.users.User;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -32,8 +31,6 @@ import org.springframework.stereotype.Service;
 public class WeeklyJob {
 
 	private static final Logger log = LoggerFactory.getLogger(WeeklyJob.class);
-	/** Lets a retried run skip artists the failed attempt already checked. */
-	private static final Duration WEEKLY_REFRESH_SKIP = Duration.ofHours(1);
 
 	private final JobRunRepository jobRuns;
 	private final ArtistRepository artists;
@@ -88,20 +85,16 @@ public class WeeklyJob {
 		return emails.sendTest(user, runDate);
 	}
 
-	/** Fetches a newly followed artist's recent releases (and shows) so they show up before the next weekly run. */
+	/**
+	 * Fetches a newly followed artist's shows so they show up before the next weekly run. Releases wait for Friday or a
+	 * playlist build.
+	 */
 	@EventListener
 	void onArtistFollowed(ArtistFollowed event) {
-		executor.execute(() -> artists.findById(event.artistId()).ifPresent(artist -> {
-			RefreshResult refresh = releaseService.refresh(List.of(artist), properties.releasesSince(today()),
-					ArtistFollowed.REFRESH_SKIP);
-			if (refresh.artistFailures() > 0) {
-				log.info("Releases for newly followed {} will be fetched by the follow catch-up or the weekly run",
-						artist.getName());
-			}
-			if (concerts.isWanted()) {
-				concerts.refresh(List.of(artist));
-			}
-		}));
+		if (!concerts.isWanted()) {
+			return;
+		}
+		executor.execute(() -> artists.findById(event.artistId()).ifPresent(artist -> concerts.refresh(List.of(artist))));
 	}
 
 	void run(Long runId, LocalDate runDate) {
@@ -110,7 +103,7 @@ public class WeeklyJob {
 		PlaylistRebuilds.Result playlistResult = new PlaylistRebuilds.Result(0, 0);
 		try {
 			refresh = releaseService.refresh(artists.findAllWithSubscribers(), properties.releasesSince(runDate),
-					WEEKLY_REFRESH_SKIP);
+					properties.startOfDay(runDate));
 			if (refresh.rateLimited()) {
 				throw new IllegalStateException("Spotify rate limit stopped the release refresh after "
 						+ (refresh.artistsChecked() - refresh.artistFailures()) + " of " + refresh.artistsChecked()

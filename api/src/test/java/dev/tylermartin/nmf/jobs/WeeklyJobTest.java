@@ -45,6 +45,9 @@ class WeeklyJobTest extends IntegrationTest {
 	WeeklyJob job;
 
 	@Autowired
+	PlaylistRebuilds playlistRebuilds;
+
+	@Autowired
 	JobRunRepository jobRuns;
 
 	@Autowired
@@ -150,6 +153,33 @@ class WeeklyJobTest extends IntegrationTest {
 			.param("user", user)
 			.query(String.class)
 			.single()).isNotBlank();
+	}
+
+	@Test
+	void aPlaylistRebuildFetchesOnlyArtistsNotCheckedSinceFriday() {
+		jdbc.sql("UPDATE artists SET releases_checked_at = now()").update();
+		SpotifyConnections.connect(jdbc, spotifyProperties, user, "pl1");
+		queuePlaylist();
+
+		playlistRebuilds.rebuild(user, runDate);
+
+		assertThat(requestsTo("/v1/artists/tyga/albums")).isEmpty();
+
+		jdbc.sql("UPDATE artists SET releases_checked_at = NULL").update();
+		artistReleases("tyga", album("birky", runDate.minusDays(1).toString(), "tyga"));
+		albumTracks("birky", "tyga", "spotify:track:birky");
+		queuePlaylist();
+
+		playlistRebuilds.rebuild(user, runDate);
+
+		assertThat(requestsTo("/v1/artists/tyga/albums")).hasSize(2);
+		assertThat(requestsTo("/v1/playlists/pl1/items")).hasSize(2);
+	}
+
+	private void queuePlaylist() {
+		respond("/v1/playlists/pl1", 200,
+				"{\"id\": \"pl1\", \"external_urls\": {\"spotify\": \"https://open.spotify.com/playlist/pl1\"}}");
+		respond("/v1/playlists/pl1/items", 200, "{}");
 	}
 
 	private void run() {

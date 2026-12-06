@@ -23,7 +23,8 @@ public class PlaylistUpdateController {
 
 	@PostMapping("/me/spotify/playlist")
 	@Operation(summary = "Update my playlist now",
-			description = "Rebuilds your playlist in the background from releases already found by the weekly run. "
+			description = "Rebuilds your playlist in the background. Artists not checked since Friday are fetched from "
+					+ "Spotify first; everyone else comes from releases already stored. "
 					+ "Limited per user (default 3 per 24 hours; admins unlimited); 409 if an update is already "
 					+ "running, 429 if none remain. Poll GET /me/spotify for the result.")
 	public ResponseEntity<Void> update(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {

@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -32,6 +34,17 @@ public record JobsProperties(
 	/** The start of the playlist and release window ending on {@code runDate}. */
 	public LocalDate releasesSince(LocalDate runDate) {
 		return runDate.minusDays(releaseLookbackDays);
+	}
+
+	/** Midnight at the start of {@code day} in {@link #zone}. */
+	public Instant startOfDay(LocalDate day) {
+		return day.atStartOfDay(zone).toInstant();
+	}
+
+	/** {@code day} when it is a Friday, otherwise the Friday before it. */
+	public LocalDate latestFriday(LocalDate day) {
+		int daysSinceFriday = (day.getDayOfWeek().getValue() - DayOfWeek.FRIDAY.getValue() + 7) % 7;
+		return day.minusDays(daysSinceFriday);
 	}
 
 }

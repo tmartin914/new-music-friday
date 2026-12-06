@@ -129,6 +129,11 @@ public class PlaylistService {
 		connections.finishBuild(userId);
 	}
 
+	/** Records why a build stopped before the playlist was replaced. */
+	public void recordBuildFailure(Long userId, String message) {
+		update(userId, saved -> saved.recordFailure(message, false));
+	}
+
 	/** {@link #buildWithLease} that takes and releases the lease itself; throws if another build holds it. */
 	public Playlist build(Long userId, LocalDate since, LocalDate until) {
 		if (!tryLease(userId)) {

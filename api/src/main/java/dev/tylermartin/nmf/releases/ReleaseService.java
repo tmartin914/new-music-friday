@@ -7,7 +7,6 @@ import dev.tylermartin.nmf.spotify.SpotifyClient;
 import dev.tylermartin.nmf.spotify.SpotifyRateLimitedException;
 import dev.tylermartin.nmf.spotify.SpotifyTrack;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -52,14 +51,14 @@ public class ReleaseService {
 
 	/**
 	 * Fetches each artist's releases since {@code since} from Spotify and stores them, with each new release's tracks
-	 * (fetched once per album). Artists checked within {@code skipIfCheckedWithin} are skipped. One artist failing
-	 * doesn't stop the rest, but a rate limit does: the remaining artists count as failures. Spotify calls happen
-	 * outside transactions.
+	 * (fetched once per album). Artists already checked after {@code reuseIfCheckedAfter} are skipped. One artist
+	 * failing doesn't stop the rest, but a rate limit does: the remaining artists count as failures. Spotify calls
+	 * happen outside transactions.
 	 */
-	public RefreshResult refresh(List<Artist> artistsToCheck, LocalDate since, Duration skipIfCheckedWithin) {
-		Instant freshAfter = clock.instant().minus(skipIfCheckedWithin);
+	public RefreshResult refresh(List<Artist> artistsToCheck, LocalDate since, Instant reuseIfCheckedAfter) {
 		List<Artist> due = artistsToCheck.stream()
-			.filter(artist -> artist.getReleasesCheckedAt() == null || !artist.getReleasesCheckedAt().isAfter(freshAfter))
+			.filter(artist -> artist.getReleasesCheckedAt() == null
+					|| !artist.getReleasesCheckedAt().isAfter(reuseIfCheckedAfter))
 			.toList();
 		int failures = 0;
 		int seen = 0;
