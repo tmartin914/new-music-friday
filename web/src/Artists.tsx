@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useApi, type Artist, type Subscription } from './api'
 import { SearchIcon } from './icons'
+import Toast from './Toast'
+import { useApiGet } from './useApiGet'
 
 const SEARCH_DEBOUNCE_MS = 300
 const UNDO_TIMEOUT_MS = 5000
@@ -10,7 +12,11 @@ const optionId = (artist: Artist) => `artist-option-${artist.spotifyId}`
 
 export default function Artists() {
   const api = useApi()
-  const [subscriptions, setSubscriptions] = useState<Subscription[] | null>(null)
+  const {
+    data: subscriptions,
+    error: loadError,
+    reload: loadSubscriptions,
+  } = useApiGet<Subscription[]>('/me/subscriptions')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Artist[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
@@ -22,18 +28,6 @@ export default function Artists() {
   const [notice, setNotice] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-
-  const loadSubscriptions = useCallback(
-    () =>
-      api<Subscription[]>('/me/subscriptions')
-        .then(setSubscriptions)
-        .catch((e: Error) => setError(e.message)),
-    [api],
-  )
-
-  useEffect(() => {
-    loadSubscriptions()
-  }, [loadSubscriptions])
 
   useEffect(() => {
     const q = query.trim()
@@ -185,7 +179,7 @@ export default function Artists() {
           </ul>
         )}
 
-        {error && <p className="error">{error}</p>}
+        {(error ?? loadError) && <p className="error">{error ?? loadError}</p>}
         {notice && (
           <p className="muted" role="status">
             {notice}
@@ -219,10 +213,10 @@ export default function Artists() {
       </div>
 
       {removed && (
-        <div className="toast" role="status">
+        <Toast>
           Removed {removed.name}
           <button onClick={undoRemove}>Undo</button>
-        </div>
+        </Toast>
       )}
     </div>
   )

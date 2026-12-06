@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -21,4 +23,15 @@ public record JobsProperties(
 		@NotNull ZoneId zone,
 		@Positive int emailLookbackDays,
 		@Positive int releaseLookbackDays) {
+
+	/** The date a run started now belongs to. */
+	public LocalDate today(Clock clock) {
+		return LocalDate.now(clock.withZone(zone));
+	}
+
+	/** The start of the playlist and release window ending on {@code runDate}. */
+	public LocalDate releasesSince(LocalDate runDate) {
+		return runDate.minusDays(releaseLookbackDays);
+	}
+
 }

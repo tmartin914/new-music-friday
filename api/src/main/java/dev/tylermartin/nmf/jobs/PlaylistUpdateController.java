@@ -13,11 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PlaylistUpdateController {
 
-	private final WeeklyJob weeklyJob;
+	private final PlaylistRebuilds rebuilds;
 	private final UserService userService;
 
-	public PlaylistUpdateController(WeeklyJob weeklyJob, UserService userService) {
-		this.weeklyJob = weeklyJob;
+	public PlaylistUpdateController(PlaylistRebuilds rebuilds, UserService userService) {
+		this.rebuilds = rebuilds;
 		this.userService = userService;
 	}
 
@@ -27,7 +27,7 @@ public class PlaylistUpdateController {
 					+ "Limited per user (default 3 per 24 hours; admins unlimited); 409 if an update is already "
 					+ "running, 429 if none remain. Poll GET /me/spotify for the result.")
 	public ResponseEntity<Void> update(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
-		weeklyJob.updatePlaylistNow(userService.current(jwt), Roles.isAdmin(authentication));
+		rebuilds.rebuildNow(userService.current(jwt), Roles.isAdmin(authentication));
 		return ResponseEntity.accepted().build();
 	}
 

@@ -28,14 +28,18 @@ export default function PlaylistModal({ creating, outcome, onClose }: Props) {
     return () => clearTimeout(timer)
   }, [step, outcome, finished])
 
+  const dialog = useRef<HTMLDivElement>(null)
+
   // Closing mid-build is fine: the build carries on and the card reports how it went.
   useEffect(() => {
-    const close = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
-    document.addEventListener('keydown', close)
-    return () => document.removeEventListener('keydown', close)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      else if (event.key === 'Tab') keepFocusInside(dialog.current, event)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.current?.focus()
@@ -99,6 +103,25 @@ export default function PlaylistModal({ creating, outcome, onClose }: Props) {
       </div>
     </div>
   )
+}
+
+/** Wraps Tab and Shift+Tab around the dialog's controls, so focus never reaches the page behind it. */
+function keepFocusInside(dialog: HTMLElement | null, event: KeyboardEvent) {
+  if (!dialog) return
+  const controls = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)'))
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  const active = document.activeElement
+  if (!first || !last) {
+    event.preventDefault()
+    dialog.focus()
+  } else if (event.shiftKey && (active === first || active === dialog)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 function Confetti() {

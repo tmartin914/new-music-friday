@@ -49,7 +49,7 @@ public class FollowCatchUp {
 	}
 
 	public Result run() {
-		LocalDate today = LocalDate.now(clock.withZone(properties.zone()));
+		LocalDate today = properties.today(clock);
 		if (QUIET_DAYS.contains(today.getDayOfWeek())) {
 			return new Result(0, 0, "The Friday run will check these artists");
 		}
@@ -61,7 +61,7 @@ public class FollowCatchUp {
 		if (unchecked.isEmpty()) {
 			return new Result(0, 0, null);
 		}
-		RefreshResult refresh = releases.refresh(unchecked, today.minusDays(properties.releaseLookbackDays()),
+		RefreshResult refresh = releases.refresh(unchecked, properties.releasesSince(today),
 				ArtistFollowed.REFRESH_SKIP);
 		log.info("Caught up on {} followed artists ({} failed)", refresh.artistsChecked(), refresh.artistFailures());
 		return new Result(refresh.artistsChecked(), refresh.artistFailures(), null);

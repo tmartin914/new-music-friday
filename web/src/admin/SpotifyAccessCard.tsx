@@ -1,23 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useApi, type AccessOverview, type AccessRequest } from './api'
+import { useState } from 'react'
+import { useApi, type AccessOverview, type AccessRequest } from '../api'
+import { useApiGet } from '../useApiGet'
+import type { NoticeProps } from './format'
 
-export default function AccessAdmin({ onNotice }: { onNotice: (message: string) => void }) {
+export default function SpotifyAccessCard({ onNotice }: NoticeProps) {
   const api = useApi()
-  const [overview, setOverview] = useState<AccessOverview | null>(null)
+  const { data: overview, error: loadError, setData: setOverview } = useApiGet<AccessOverview>('/admin/spotify-access')
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(
-    () =>
-      api<AccessOverview>('/admin/spotify-access')
-        .then(setOverview)
-        .catch((e: Error) => setError(e.message)),
-    [api],
-  )
-
-  useEffect(() => {
-    load()
-  }, [load])
 
   const decide = async (request: AccessRequest, action: 'approve' | 'deny' | 'revoke') => {
     const who = request.name ?? request.email
@@ -35,7 +25,8 @@ export default function AccessAdmin({ onNotice }: { onNotice: (message: string) 
     }
   }
 
-  if (!overview) return error ? <p className="error">{error}</p> : null
+  const shownError = error ?? loadError
+  if (!overview) return shownError ? <p className="error">{shownError}</p> : null
 
   return (
     <div className="card admin-card">
@@ -71,7 +62,7 @@ export default function AccessAdmin({ onNotice }: { onNotice: (message: string) 
           </li>
         ))}
       </ul>
-      {error && <p className="error">{error}</p>}
+      {shownError && <p className="error">{shownError}</p>}
     </div>
   )
 }

@@ -702,11 +702,19 @@ main {
 
 /* Toast */
 
-.toast {
+.toasts {
   position: fixed;
+  z-index: 50;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.toast {
   display: flex;
   align-items: center;
   gap: 1rem;

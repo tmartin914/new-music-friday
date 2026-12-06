@@ -25,9 +25,6 @@ Not done yet, roughly in priority order:
 - **Concurrency tests.** The follow limit and Spotify access approvals are protected by Postgres advisory locks, but no test races two requests against them.
 - **One account per person.** Signing in with email/password and with Google using the same address creates two accounts. Plan: match users by verified email instead of Auth0's per-provider id.
 - **Database backups.** Neon's free plan only keeps a short restore window; a nightly `pg_dump` from CI would add a longer-lived, off-site copy.
-- **Splitting large files.** `AdminPage.tsx` into one component per section, and the playlist and email steps out of `WeeklyJob`.
-- **Smaller UI items.** Notices can overlap at the bottom of the screen, the playlist dialog doesn't trap Tab yet, and the Spotify and admin cards don't ignore out-of-order responses (concerts and search do).
-
 ## Local setup
 
 Requirements: JDK 25, Docker, Node 24 (`nvm use`).

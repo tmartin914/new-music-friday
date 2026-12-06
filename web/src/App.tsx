@@ -12,10 +12,11 @@ import VerifyEmail from './VerifyEmail'
 import Link from './Link'
 import { currentView, onNavigate, PATHS, type View } from './router'
 import { zipPromptSkipped } from './settings'
+import Toast from './Toast'
 import ZipPrompt from './ZipPrompt'
 
 /** Only admins open it, so everyone else skips downloading it. */
-const AdminPage = lazy(() => import('./AdminPage'))
+const AdminPage = lazy(() => import('./admin/AdminPage'))
 
 const TAGLINE = 'New releases from your favorite artists, in your inbox every Friday'
 
@@ -148,10 +149,10 @@ function App() {
         <ProfileMenu me={me} view={view} onNotice={setNotice} />
       </nav>
       {notice && (
-        <div className="toast" role="status">
+        <Toast>
           {notice}
           <button onClick={() => setNotice(null)}>Dismiss</button>
-        </div>
+        </Toast>
       )}
       <main>
         <h1>{TITLES[page]}</h1>

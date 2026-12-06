@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApi, type SpotifyStatus } from './api'
+import { useApiGet } from './useApiGet'
 import PlaylistModal, { type PlaylistOutcome } from './PlaylistModal'
 
 const BUILD_POLL_MS = 3000
@@ -14,23 +15,12 @@ type Props = {
 
 export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
   const api = useApi()
-  const [status, setStatus] = useState<SpotifyStatus | null>(null)
+  const { data: status, error: loadError, reload: load } = useApiGet<SpotifyStatus>('/me/spotify')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [actionError, setError] = useState<string | null>(null)
+  const error = actionError ?? loadError
   const [modal, setModal] = useState<ModalState | null>(null)
   const wasUpdating = useRef(false)
-
-  const load = useCallback(
-    () =>
-      api<SpotifyStatus>('/me/spotify')
-        .then(setStatus)
-        .catch((e: Error) => setError(e.message)),
-    [api],
-  )
-
-  useEffect(() => {
-    load()
-  }, [load])
 
   // Builds run in the background (after connecting or clicking Update Playlist); poll until they finish.
   const waiting =
