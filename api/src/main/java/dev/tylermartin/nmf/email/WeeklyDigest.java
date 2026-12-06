@@ -70,12 +70,14 @@ public class WeeklyDigest {
 	/**
 	 * Releases dated after {@code runDate - lookbackDays} through {@code runDate}.
 	 * @param playlist null if the user has no playlist
-	 * @param concerts shows near the user to list, or empty
+	 * @param concerts new shows near the user (empty says there are none this week), or null to leave shows out
 	 */
 	@Transactional(readOnly = true)
 	public Email build(User user, LocalDate runDate, int lookbackDays, PlaylistLink playlist,
 			List<ConcertService.Concert> concerts) {
-		List<ShowLine> shows = concerts.stream().map(WeeklyDigest::show).toList();
+		List<ShowLine> shows = concerts == null ? null : concerts.stream().map(WeeklyDigest::show).toList();
+		String noShowsNote = shows != null && shows.isEmpty() ? "No new shows within " + user.getRadiusMiles()
+				+ " miles of " + user.getZip() + " this week." : null;
 		List<ArtistCard> cards = cards(releaseArtists.findForUser(user.getId(), runDate.minusDays(lookbackDays), runDate));
 		int releaseCount = cards.stream().mapToInt(card -> card.releases().size()).sum();
 		String period = runDate.minusDays(lookbackDays - 1).format(PERIOD_DAY) + " – " + runDate.format(PERIOD_DAY);
@@ -93,11 +95,14 @@ public class WeeklyDigest {
 		context.setVariable("unsubscribeUrl", unsubscribeUrl);
 		context.setVariable("playlist", playlist);
 		context.setVariable("playlistNote", playlist == null ? null : playlistNote(playlist));
-		context.setVariable("shows", shows);
+		context.setVariable("shows", shows == null ? List.of() : shows);
 		context.setVariable("showsNote", "Within " + user.getRadiusMiles() + " miles of " + user.getZip());
+		context.setVariable("noShowsNote", noShowsNote);
 		String html = templates.process("email/weekly", context);
 
-		return new Email(subject(cards), html, text(period, summary, cards, shows, manageUrl, unsubscribeUrl, playlist),
+		return new Email(subject(cards), html,
+				text(period, summary, cards, shows == null ? List.of() : shows, noShowsNote, manageUrl, unsubscribeUrl,
+						playlist),
 				unsubscribeUrl, releaseCount);
 	}
 
@@ -170,7 +175,7 @@ public class WeeklyDigest {
 	}
 
 	private static String text(String period, String summary, List<ArtistCard> cards, List<ShowLine> shows,
-			String manageUrl, String unsubscribeUrl, PlaylistLink playlist) {
+			String noShowsNote, String manageUrl, String unsubscribeUrl, PlaylistLink playlist) {
 		var text = new StringBuilder("New Music Friday (").append(period).append("): ").append(summary).append('\n');
 		if (playlist != null) {
 			text.append(playlistNote(playlist)).append('\n').append(playlist.url()).append('\n');
@@ -199,6 +204,9 @@ public class WeeklyDigest {
 				}
 				text.append("  ").append(show.url()).append('\n');
 			}
+		}
+		if (noShowsNote != null) {
+			text.append('\n').append(noShowsNote).append('\n');
 		}
 		text.append("\nManage your artists: ").append(manageUrl).append('\n');
 		text.append("Unsubscribe: ").append(unsubscribeUrl).append('\n');

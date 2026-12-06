@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useApi, type Concert, type ConcertRefresh, type Me } from './api'
+import { useApi, type Concert, type ConcertCheck, type Me, type MyConcerts } from './api'
 
 type Props = {
   me: Me
@@ -8,16 +8,15 @@ type Props = {
 
 export default function ConcertsCard({ me, onNotice }: Props) {
   const api = useApi()
-  const [concerts, setConcerts] = useState<Concert[] | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
+  const [data, setData] = useState<MyConcerts | null>(null)
+  const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [now] = useState(() => Date.now())
-  const isAdmin = me.roles.includes('ADMIN')
+  const [now, setNow] = useState(() => Date.now())
 
   const load = useCallback(
     () =>
-      api<Concert[]>('/me/concerts')
-        .then(setConcerts)
+      api<MyConcerts>('/me/concerts')
+        .then(setData)
         .catch((e: Error) => setError(e.message)),
     [api],
   )
@@ -27,22 +26,28 @@ export default function ConcertsCard({ me, onNotice }: Props) {
     load()
   }, [load, me.zip, me.radiusMiles])
 
-  const refresh = async () => {
+  const check = async () => {
     setError(null)
-    setRefreshing(true)
+    setChecking(true)
     try {
-      const result = await api<ConcertRefresh>('/admin/concerts/refresh', { method: 'POST' })
-      onNotice(
-        `Found ${result.concerts} upcoming US shows for ${result.artistsOnTicketmaster} of ${result.artistsChecked} artists` +
-          (result.failures ? ` (${result.failures} failed)` : ''),
-      )
-      await load()
+      const result = await api<ConcertCheck>('/me/concerts/check', { method: 'POST' })
+      setData(result.result)
+      setNow(Date.now())
+      const found =
+        result.newNearby === 0
+          ? 'nothing new near you'
+          : `${result.newNearby} new show${result.newNearby === 1 ? '' : 's'} near you`
+      onNotice(`Checked ${result.artistsChecked} artists: ${found}`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      setRefreshing(false)
+      setChecking(false)
     }
   }
+
+  const area = `${me.radiusMiles} miles of ${me.zip}`
+  const nextCheckAt = data?.nextCheckAt ? Date.parse(data.nextCheckAt) : null
+  const canCheck = nextCheckAt === null || nextCheckAt <= now
 
   return (
     <div className="card concerts-card">
@@ -51,28 +56,35 @@ export default function ConcertsCard({ me, onNotice }: Props) {
         <p className="muted">
           Add your zip code in <a href="#settings">Settings</a> to see your artists' upcoming shows nearby.
         </p>
-      ) : concerts === null ? (
+      ) : data === null ? (
         !error && <p className="muted">Loading…</p>
-      ) : concerts.length === 0 ? (
-        <p className="muted">
-          No upcoming shows within {me.radiusMiles} miles of {me.zip}.
-        </p>
       ) : (
         <>
-          <p className="muted">
-            Within {me.radiusMiles} miles of {me.zip}
+          <p className="muted concerts-meta">
+            Within {area} · <a href="#settings">Change</a>
+            {data.checkedAt && <> · Checked {timeAgo(Date.parse(data.checkedAt), now)}</>}
           </p>
-          <ul className="concerts">
-            {concerts.map((concert) => (
-              <ConcertRow key={concert.eventId} concert={concert} now={now} />
-            ))}
-          </ul>
+          {data.concerts.length === 0 ? (
+            <p className="muted">
+              No shows within {area} right now. New ones show up here and in your Friday email.
+            </p>
+          ) : (
+            <ul className="concerts">
+              {data.concerts.map((concert) => (
+                <ConcertRow key={concert.eventId} concert={concert} now={now} />
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button className="secondary small" onClick={check} disabled={checking || !canCheck}>
+              {checking ? 'Checking…' : 'Check for New Shows'}
+            </button>
+            {checking && <small className="muted">This can take up to a minute.</small>}
+            {!checking && !canCheck && nextCheckAt !== null && (
+              <small className="muted">You can check again {timeUntil(nextCheckAt, now)}.</small>
+            )}
+          </div>
         </>
-      )}
-      {isAdmin && (
-        <button className="link-button" disabled={refreshing} onClick={refresh}>
-          {refreshing ? 'Refreshing Shows…' : 'Refresh Shows From Ticketmaster'}
-        </button>
       )}
       {error && <p className="error">{error}</p>}
     </div>
@@ -94,7 +106,10 @@ function ConcertRow({ concert, now }: { concert: Concert; now: number }) {
         <span className="weekday">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
       </div>
       <div className="concert-info">
-        <strong>{concert.artistName}</strong>
+        <strong>
+          {concert.artistName}
+          {!concert.emailed && <span className="badge new">New</span>}
+        </strong>
         {concert.showName && <small className="muted">{concert.showName}</small>}
         <small className="muted">{details}</small>
         {onsale && (
@@ -114,4 +129,20 @@ function ConcertRow({ concert, now }: { concert: Concert; now: number }) {
 function formatTime(time: string): string {
   const [hours, minutes] = time.split(':').map(Number)
   return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+}
+
+function timeAgo(then: number, now: number): string {
+  const minutes = Math.max(0, Math.round((now - then) / 60_000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  return new Date(then).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+}
+
+function timeUntil(then: number, now: number): string {
+  const minutes = Math.max(1, Math.ceil((then - now) / 60_000))
+  if (minutes < 60) return `in ${minutes} minute${minutes === 1 ? '' : 's'}`
+  const hours = Math.ceil(minutes / 60)
+  return `in ${hours} hour${hours === 1 ? '' : 's'}`
 }

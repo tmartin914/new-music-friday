@@ -16,7 +16,7 @@ Read [DESIGN.md](DESIGN.md) first: it holds the decisions, constraints and build
 
 If `java -version` isn't 25, set `JAVA_HOME` to a JDK 25 (Homebrew: `/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home`).
 
-Done means: `./mvnw test` passes, web lint and build are clean, and `DESIGN.md` is updated if a decision changed. CI runs the same plus a Docker build; Render deploys only after CI passes on `main`.
+Done means: `./mvnw test` passes, web lint and build are clean, and `DESIGN.md` is updated if a decision changed. CI runs the same plus a Docker build; Render deploys only after CI passes on `main`. Verify locally (API + `npm run dev`, checked in Cursor's browser, where the owner's Auth0 sign-in persists); don't wait on CI or deploys after pushing.
 
 ## Rules
 

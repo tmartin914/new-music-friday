@@ -32,6 +32,19 @@ export type Concert = {
   city: string | null
   onsaleAt: string | null
   distanceMiles: number
+  emailed: boolean
+}
+
+export type MyConcerts = {
+  concerts: Concert[]
+  checkedAt: string | null
+  nextCheckAt: string | null
+}
+
+export type ConcertCheck = {
+  artistsChecked: number
+  newNearby: number
+  result: MyConcerts
 }
 
 export type ConcertRefresh = {
@@ -151,6 +164,20 @@ export type SpotifyQuota = {
   calls: { day: string; endpoint: string; calls: number; rateLimited: number }[]
 }
 
+export const EMAIL_NOT_VERIFIED = 'https://new-music-friday/problems/email-not-verified'
+
+/** A failed API call; `type` is the problem type URI when the API sent one. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly type: string | null
+
+  constructor(message: string, status: number, type: string | null) {
+    super(message)
+    this.status = status
+    this.type = type
+  }
+}
+
 export type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>
 
 export function useApi(): ApiRequest {
@@ -170,7 +197,11 @@ export function useApi(): ApiRequest {
       })
       if (!response.ok) {
         const problem = await response.json().catch(() => null)
-        throw new Error(problem?.detail ?? `${response.status} ${response.statusText}`)
+        throw new ApiError(
+          problem?.detail ?? `${response.status} ${response.statusText}`,
+          response.status,
+          problem?.type ?? null,
+        )
       }
       const text = await response.text()
       return (text ? JSON.parse(text) : undefined) as T

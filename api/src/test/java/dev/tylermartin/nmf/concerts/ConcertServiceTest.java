@@ -6,6 +6,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.tylermartin.nmf.IntegrationTest;
 import dev.tylermartin.nmf.artists.Artist;
@@ -138,10 +142,56 @@ class ConcertServiceTest extends IntegrationTest {
 		given(ticketmaster.upcomingUsEvents(ATTRACTION_ID)).willReturn(List.of(event("e1", "Beyoncé", soon, NYC)));
 		concerts.refresh(List.of(artist));
 
+		assertThat(upcoming(false)).singleElement().satisfies(show -> assertThat(show.emailed()).isFalse());
+
 		concerts.markAnnounced(userId, upcoming(true));
 
 		assertThat(upcoming(true)).isEmpty();
-		assertThat(upcoming(false)).as("still listed on the site").hasSize(1);
+		assertThat(upcoming(false)).as("still listed on the site").singleElement()
+			.satisfies(show -> assertThat(show.emailed()).isTrue());
+	}
+
+	@Test
+	void usersCheckTheirOwnArtistsOncePerDayAndSeeWhatsNew() throws Exception {
+		matchesAttraction();
+		given(ticketmaster.upcomingUsEvents(ATTRACTION_ID)).willReturn(List.of(event("e1", "Beyoncé", soon, NYC)));
+		mvc.perform(get("/me/concerts").header("Authorization", bearer(USER_TOKEN)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.concerts").isEmpty())
+			.andExpect(jsonPath("$.checkedAt").doesNotExist())
+			.andExpect(jsonPath("$.nextCheckAt").doesNotExist());
+
+		mvc.perform(post("/me/concerts/check").header("Authorization", bearer(USER_TOKEN)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.artistsChecked").value(1))
+			.andExpect(jsonPath("$.newNearby").value(1))
+			.andExpect(jsonPath("$.result.concerts[0].eventId").value("e1"))
+			.andExpect(jsonPath("$.result.concerts[0].emailed").value(false))
+			.andExpect(jsonPath("$.result.checkedAt").exists())
+			.andExpect(jsonPath("$.result.nextCheckAt").exists());
+
+		mvc.perform(post("/me/concerts/check").header("Authorization", bearer(USER_TOKEN)))
+			.andExpect(status().isTooManyRequests());
+	}
+
+	@Test
+	void adminsCheckWithoutALimit() throws Exception {
+		long adminId = userId(ADMIN_SUB);
+		jdbc.sql("UPDATE users SET zip = '10001' WHERE id = :id").param("id", adminId).update();
+		jdbc.sql("UPDATE feature_flags SET enabled = TRUE WHERE key = 'concerts'").update();
+		jdbc.sql("INSERT INTO subscriptions (user_id, artist_id) VALUES (:userId, :artistId)")
+			.param("userId", adminId)
+			.param("artistId", artist.getId())
+			.update();
+		matchesAttraction();
+		given(ticketmaster.upcomingUsEvents(ATTRACTION_ID)).willReturn(List.of(event("e1", "Beyoncé", soon, NYC)));
+
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(post("/me/concerts/check").header("Authorization", bearer(ADMIN_TOKEN)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.newNearby").value(i == 0 ? 1 : 0))
+				.andExpect(jsonPath("$.result.nextCheckAt").doesNotExist());
+		}
 	}
 
 	@Test

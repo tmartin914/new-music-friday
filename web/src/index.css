@@ -446,6 +446,25 @@ main {
   margin: 0 0 0.75rem;
 }
 
+.concerts-card .concerts-meta {
+  font-size: 0.9rem;
+}
+
+.concerts-card p a {
+  color: inherit;
+}
+
+.concerts-card .actions {
+  margin-bottom: 0.5rem;
+}
+
+.badge.new {
+  margin-left: 0.5rem;
+  background: rgba(29, 185, 84, 0.15);
+  color: #127a37;
+  vertical-align: 2px;
+}
+
 .toggle {
   display: flex;
   align-items: center;

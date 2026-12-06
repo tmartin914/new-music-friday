@@ -58,8 +58,7 @@ public class UserService {
 	public User provision(Jwt jwt) {
 		String email = jwt.getClaimAsString(securityProperties.claim("email"));
 		if (email == null || email.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-					"Access token has no verified email; verify your email address and sign in again");
+			throw new EmailNotVerifiedException();
 		}
 		String name = jwt.getClaimAsString(securityProperties.claim("name"));
 		users.upsertFromIdentity(jwt.getSubject(), email, name);

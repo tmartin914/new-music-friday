@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
-import { useApi, type Flags, type Me } from './api'
+import { ApiError, EMAIL_NOT_VERIFIED, useApi, type Flags, type Me } from './api'
 import AdminPage from './AdminPage'
 import Artists from './Artists'
 import ConcertsCard from './ConcertsCard'
 import ProfileMenu from './ProfileMenu'
 import SettingsCard from './SettingsCard'
 import SpotifyCard from './SpotifyCard'
+import VerifyEmail from './VerifyEmail'
 import { zipPromptSkipped } from './settings'
 import ZipPrompt from './ZipPrompt'
 
@@ -52,6 +53,7 @@ function App() {
   const [notice, setNotice] = useState<string | null>(initialNotice)
   const [view, setView] = useState<View>(viewFromHash)
   const [zipSkipped, setZipSkipped] = useState(false)
+  const [unverified, setUnverified] = useState(false)
 
   useEffect(() => {
     const onHashChange = () => setView(viewFromHash())
@@ -59,15 +61,23 @@ function App() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
+  const loadUser = useCallback(
+    () =>
+      Promise.all([api<Me>('/me'), api<Flags>('/me/flags')])
+        .then(([me, flags]) => {
+          setMe(me)
+          setFlags(flags)
+        })
+        .catch((e: Error) => {
+          if (e instanceof ApiError && e.type === EMAIL_NOT_VERIFIED) setUnverified(true)
+          else setApiError(e.message)
+        }),
+    [api],
+  )
+
   useEffect(() => {
-    if (!isAuthenticated) return
-    Promise.all([api<Me>('/me'), api<Flags>('/me/flags')])
-      .then(([me, flags]) => {
-        setMe(me)
-        setFlags(flags)
-      })
-      .catch((e: Error) => setApiError(e.message))
-  }, [isAuthenticated, api])
+    if (isAuthenticated) loadUser()
+  }, [isAuthenticated, loadUser])
 
   const page: View = view === 'admin' && !me?.roles.includes('ADMIN') ? 'home' : view
   const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
@@ -86,6 +96,8 @@ function App() {
       </div>
     )
   }
+
+  if (unverified) return <VerifyEmail />
 
   return (
     <>

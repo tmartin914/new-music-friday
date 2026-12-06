@@ -90,6 +90,15 @@
         </table>
       </td></tr>
 
+      <tr th:if="${noShowsNote != null}"><td style="padding:8px 0 12px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#181818;border-radius:10px">
+          <tr><td th:style="|padding:16px 18px;font-family:${font}|">
+            <div style="color:#b3b3b3;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase">Shows Near You</div>
+            <div style="color:#8a8a8a;font-size:13px;padding-top:4px" th:text="${noShowsNote}">No new shows within 25 miles of 10001 this week.</div>
+          </td></tr>
+        </table>
+      </td></tr>
+
       <tr><td th:style="|padding:16px 4px 8px;font:12px/1.6 ${font};color:#8a8a8a;text-align:center|">
         <span th:if="${playlistNote != null}"><a th:href="${playlist.url()}" th:text="${playlistNote}" style="color:#b3b3b3">Playlist</a><br></span>
         You're getting this because you follow artists on New Music Friday.<br>

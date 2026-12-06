@@ -131,14 +131,20 @@ public class WeeklyJob {
 		}));
 	}
 
-	/** Shows aren't essential to the email, so a failure leaves them out rather than failing it. */
+	/**
+	 * Null when shows don't apply (flag off or no zip) or couldn't be looked up: shows aren't essential to the email,
+	 * so a failure leaves the section out rather than failing it.
+	 */
 	private List<ConcertService.Concert> concertsFor(User user) {
+		if (user.getZip() == null || !concerts.isEnabledFor(user)) {
+			return null;
+		}
 		try {
 			return concerts.upcomingFor(user, true);
 		}
 		catch (RuntimeException e) {
 			log.warn("Could not look up shows for user {}", user.getId(), e);
-			return List.of();
+			return null;
 		}
 	}
 
@@ -269,7 +275,9 @@ public class WeeklyJob {
 				mailer.send(new Mailer.Message(user.getEmail(), email.subject(), email.html(), email.text(),
 						email.unsubscribeUrl()));
 				deliveries.record(runId, user.getId(), EmailDelivery.Status.SENT.name(), releaseCount, null);
-				markAnnounced(user, shows);
+				if (shows != null) {
+					markAnnounced(user, shows);
+				}
 			}
 			catch (RuntimeException e) {
 				failed++;

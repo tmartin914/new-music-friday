@@ -51,9 +51,13 @@ public class ConcertService {
 	private static final Pattern SEATING_PREFIX = Pattern.compile(
 			"^[^:]*\\b(seating|seats|suites?|vip|package|premium|club level)\\b[^:]*:\\s*", Pattern.CASE_INSENSITIVE);
 
-	/** @param showName the event's own title when it says more than the artist's name, otherwise null */
+	/**
+	 * @param showName the event's own title when it says more than the artist's name, otherwise null
+	 * @param emailed whether it was already in one of the user's weekly emails
+	 */
 	public record Concert(String eventId, String artistName, String artistImageUrl, String showName, String url,
-			LocalDate date, LocalTime time, String venue, String city, Instant onsaleAt, int distanceMiles) {
+			LocalDate date, LocalTime time, String venue, String city, Instant onsaleAt, int distanceMiles,
+			boolean emailed) {
 	}
 
 	public record RefreshResult(int artistsChecked, int artistsOnTicketmaster, int failures, int concerts) {
@@ -94,6 +98,7 @@ public class ConcertService {
 			try {
 				Optional<String> attractionId = attractionFor(artist);
 				if (attractionId.isEmpty()) {
+					markRefreshed(artist.getId());
 					continue;
 				}
 				matched++;
@@ -101,7 +106,10 @@ public class ConcertService {
 					.stream()
 					.filter(ConcertService::isRealConcert)
 					.toList();
-				transaction.executeWithoutResult(status -> replace(artist.getId(), events));
+				transaction.executeWithoutResult(status -> {
+					replace(artist.getId(), events);
+					markRefreshed(artist.getId());
+				});
 				stored += events.size();
 			}
 			catch (RuntimeException e) {
@@ -126,6 +134,19 @@ public class ConcertService {
 		return isConfigured() && flags.isEnabled(Flag.CONCERTS, user.getId());
 	}
 
+	/** The most recent check of any of the user's artists, or null if none has been checked. */
+	public Instant lastCheckedFor(Long userId) {
+		return jdbc.sql("""
+				SELECT max(a.concerts_refreshed_at) FROM artists a
+				JOIN subscriptions s ON s.artist_id = a.id AND s.user_id = :userId
+				""")
+			.param("userId", userId)
+			.query(Timestamp.class)
+			.optional()
+			.map(Timestamp::toInstant)
+			.orElse(null);
+	}
+
 	/**
 	 * Shows by the user's artists within their radius, soonest first, one per artist, venue and day (Ticketmaster
 	 * often lists a show several times). Empty if concerts are off for them or they haven't set a zip code.
@@ -143,15 +164,15 @@ public class ConcertService {
 		List<Row> rows = jdbc.sql("""
 				SELECT * FROM (
 				    SELECT c.event_id, c.artist_id, a.name AS artist_name, a.image_url, c.name, c.url, c.local_date,
-				           c.local_time, c.venue_id, c.venue_name, c.city, c.onsale_at, %s AS distance
+				           c.local_time, c.venue_id, c.venue_name, c.city, c.onsale_at, %s AS distance,
+				           EXISTS (SELECT 1 FROM concert_notifications n
+				                   WHERE n.user_id = :userId AND n.event_id = c.event_id) AS emailed
 				    FROM concerts c
 				    JOIN subscriptions s ON s.artist_id = c.artist_id AND s.user_id = :userId
 				    JOIN artists a ON a.id = c.artist_id
 				    WHERE c.local_date >= :today
-				      AND (NOT :onlyUnannounced OR NOT EXISTS (
-				          SELECT 1 FROM concert_notifications n WHERE n.user_id = :userId AND n.event_id = c.event_id))
 				) nearby
-				WHERE distance <= :radius
+				WHERE distance <= :radius AND NOT (:onlyUnannounced AND emailed)
 				ORDER BY local_date, local_time NULLS LAST, artist_name, event_id
 				""".formatted(distance))
 			.param("lat", point.get().latitude())
@@ -166,7 +187,7 @@ public class ConcertService {
 					rs.getTime("local_time") == null ? null : rs.getTime("local_time").toLocalTime(),
 					rs.getString("venue_id"), rs.getString("venue_name"), rs.getString("city"),
 					rs.getTimestamp("onsale_at") == null ? null : rs.getTimestamp("onsale_at").toInstant(),
-					rs.getDouble("distance")))
+					rs.getDouble("distance"), rs.getBoolean("emailed")))
 			.list();
 
 		Map<String, Concert> unique = new LinkedHashMap<>();
@@ -174,7 +195,7 @@ public class ConcertService {
 			String key = row.artistId() + "|" + (row.venueId() == null ? row.venue() : row.venueId()) + "|" + row.date();
 			unique.putIfAbsent(key, new Concert(row.eventId(), row.artistName(), row.imageUrl(),
 					normalize(row.name()).equals(normalize(row.artistName())) ? null : row.name(), row.url(), row.date(),
-					row.time(), row.venue(), row.city(), row.onsaleAt(), (int) Math.round(row.distance())));
+					row.time(), row.venue(), row.city(), row.onsaleAt(), (int) Math.round(row.distance()), row.emailed()));
 		}
 		return List.copyOf(unique.values());
 	}
@@ -190,7 +211,14 @@ public class ConcertService {
 
 	private record Row(String eventId, long artistId, String artistName, String imageUrl, String name, String url,
 			LocalDate date, LocalTime time, String venueId, String venue, String city, Instant onsaleAt,
-			double distance) {
+			double distance, boolean emailed) {
+	}
+
+	private void markRefreshed(Long artistId) {
+		jdbc.sql("UPDATE artists SET concerts_refreshed_at = :at WHERE id = :id")
+			.param("at", Timestamp.from(clock.instant()))
+			.param("id", artistId)
+			.update();
 	}
 
 	/**

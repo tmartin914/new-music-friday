@@ -47,7 +47,7 @@ class WeeklyDigestTest extends IntegrationTest {
 
 	@Test
 	void listsThisWeeksReleasesWithCollaborationsOnce() {
-		WeeklyDigest.Email email = digest.build(user, RUN_DATE, 7, null, List.of());
+		WeeklyDigest.Email email = digest.build(user, RUN_DATE, 7, null, null);
 
 		assertThat(email.releaseCount()).isEqualTo(2);
 		assertThat(email.subject()).isEqualTo("New Music Friday: SZA, Kendrick Lamar");
@@ -61,7 +61,7 @@ class WeeklyDigestTest extends IntegrationTest {
 	void includesPlaylistAndShowsWhenGiven() {
 		var show = new ConcertService.Concert("ev1", "SZA", null, "SOS Tour", "https://tickets.test/ev1",
 				RUN_DATE.plusDays(20), LocalTime.of(19, 30), "Barclays Center", "Brooklyn, NY",
-				Instant.now().plus(3, ChronoUnit.DAYS), 5);
+				Instant.now().plus(3, ChronoUnit.DAYS), 5, false);
 
 		WeeklyDigest.Email email = digest.build(user, RUN_DATE, 7,
 				new WeeklyDigest.PlaylistLink("https://open.spotify.com/playlist/x", 12), List.of(show));
@@ -70,11 +70,20 @@ class WeeklyDigestTest extends IntegrationTest {
 				"Within 25 miles of 10001", "SOS Tour", "Barclays Center · Brooklyn, NY · 7:30 PM", "Tickets on sale",
 				"https://tickets.test/ev1");
 		assertThat(email.text()).contains("Shows near you", "SZA (SOS Tour) – Barclays Center · Brooklyn, NY · 7:30 PM");
+		assertThat(email.html()).doesNotContain("No new shows");
+	}
+
+	@Test
+	void saysSoWhenThereAreNoNewShowsNearby() {
+		WeeklyDigest.Email email = digest.build(user, RUN_DATE, 7, null, List.of());
+
+		assertThat(email.html()).contains("Shows Near You", "No new shows within 25 miles of 10001 this week.");
+		assertThat(email.text()).contains("No new shows within 25 miles of 10001 this week.");
 	}
 
 	@Test
 	void quietWeekStillSendsAnEmail() {
-		WeeklyDigest.Email email = digest.build(user, RUN_DATE.plusDays(60), 7, null, List.of());
+		WeeklyDigest.Email email = digest.build(user, RUN_DATE.plusDays(60), 7, null, null);
 
 		assertThat(email.releaseCount()).isZero();
 		assertThat(email.subject()).isEqualTo("New Music Friday: nothing new this week");
