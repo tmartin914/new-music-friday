@@ -6,6 +6,28 @@ Weekly email of new releases (and nearby shows) from the Spotify artists you fol
 - `web/`: React + Vite, Auth0 React SDK
 - `auth0/`: Auth0 Action source
 
+## Known Limitations
+
+These are deliberate trade-offs for a free-tier, invite-only app; each one names what would change it.
+
+- **Spotify playlists for 5 users.** Spotify apps in development mode only serve a hand-maintained allowlist (5 people), so playlists start with an access request an admin approves. Everyone else still gets the email. Lifting this needs Spotify's extended quota review.
+- **Small, shared Spotify quota.** Development-mode apps get undocumented per-endpoint quotas; "Get Artist's Albums" locks out for about 24 hours after roughly 80 calls. So new releases are checked once a week (Friday, when releases drop) and when someone follows an artist, never on page loads. Every call is counted, a lockout pauses that endpoint app-wide, and the admin is emailed on every failure.
+- **Cold starts.** The API runs on Render's free tier, which sleeps after 15 idle minutes and takes up to a minute to wake. The web app says so and retries; the scheduler waits for it. A paid instance, or an uptime ping, removes it.
+- **Ticketmaster's catalog is thin.** Many artists, especially hip-hop and R&B, have few or no listed US shows, so an empty "Shows Near You" card is common and says so.
+- **US Eastern time.** The Friday run, concert dates and email times assume Eastern. Fine for the current users; per-user time zones would come from settings.
+- **Gmail SMTP.** Email goes out through one Gmail account, which suits a few dozen weekly emails. More users would move to a transactional email service.
+
+## Roadmap
+
+Not done yet, roughly in priority order:
+
+- **Web tests.** The API has 70+ integration tests against real Postgres and a fake Spotify; the React app has none yet. First: artist search, the playlist update dialog, and the cold-start retry.
+- **Concurrency tests.** The follow limit and Spotify access approvals are protected by Postgres advisory locks, but no test races two requests against them.
+- **One account per person.** Signing in with email/password and with Google using the same address creates two accounts. Plan: match users by verified email instead of Auth0's per-provider id.
+- **Database backups.** Neon's free plan only keeps a short restore window; a nightly `pg_dump` from CI would add a longer-lived, off-site copy.
+- **Splitting large files.** `AdminPage.tsx` into one component per section, and the playlist and email steps out of `WeeklyJob`.
+- **Smaller UI items.** Notices can overlap at the bottom of the screen, the playlist dialog doesn't trap Tab yet, and the Spotify and admin cards don't ignore out-of-order responses (concerts and search do).
+
 ## Local setup
 
 Requirements: JDK 25, Docker, Node 24 (`nvm use`).
