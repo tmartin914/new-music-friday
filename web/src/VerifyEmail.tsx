@@ -17,7 +17,7 @@ export default function VerifyEmail() {
   const recheck = () => {
     setChecking(true)
     sessionStorage.setItem(CHECKING_KEY, '1')
-    loginWithRedirect()
+    loginWithRedirect({ appState: { returnTo: window.location.pathname } })
   }
 
   return (

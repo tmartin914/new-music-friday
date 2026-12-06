@@ -53,7 +53,7 @@ Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate f
 
 ## Architecture
 
-- **Frontend:** React (Vite) served as static assets by a Cloudflare Worker (Cloudflare's current recommendation over Pages; `cf` CLI, `web/cloudflare.config.ts`). The same Worker's cron triggers start the weekly run, replacing cron-job.org: one less account, and the schedule lives in the repo. Auth0 React SDK; sends the Auth0 access token to the API. Pages (hash routes, reached from the profile menu): My artists with the Spotify and concerts cards, Settings (`#settings`: zip, radius, unsubscribe), Admin (`#admin`: access requests, users, job runs, feature flags, audit log).
+- **Frontend:** React (Vite) served as static assets by a Cloudflare Worker (Cloudflare's current recommendation over Pages; `cf` CLI, `web/cloudflare.config.ts`). The same Worker's cron triggers start the weekly run, replacing cron-job.org: one less account, and the schedule lives in the repo. Auth0 React SDK; sends the Auth0 access token to the API. Pages (path routes via the History API, no router library; reached from the profile menu; old `#settings`/`#admin` links redirect; sign-in returns to the page it started from): My artists with the Spotify and concerts cards, Settings (`/settings`: zip, radius, unsubscribe), Admin (`/admin`: access requests, users, job runs, feature flags, audit log).
 - **API:** Spring Boot (latest LTS Java + latest Spring Boot from start.spring.io), Maven, Docker, hosted on Render free tier (sleeps when idle; cron call wakes it).
 - **Auth:** Auth0 (free tier; users can sign in with Google through it). API is an OAuth2 resource server validating Auth0 JWTs, including audience. Roles `USER` / `ADMIN` from a token claim (Auth0 role + Action). `@PreAuthorize` on admin endpoints. Spotify approval is data in Postgres, not a role.
 - **DB:** Postgres (Docker locally, Neon free tier live). Flyway owns the schema; Hibernate `ddl-auto=validate`. Spring Data JPA.
@@ -98,7 +98,7 @@ None of these are secrets; the SPA is a public client with no secret.
 4. Weekly job + email.
 5. Access requests + Spotify connect + playlists.
 6. Feature flags, concerts, zip settings.
-7. Admin page (`#admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag and usage limit overrides), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
+7. Admin page (`/admin`, from the profile menu): Spotify access requests, feature flags, users table (per-user flag and usage limit overrides), weekly runs, Spotify quota (paused endpoints + calls per endpoint per day), audit log. Reads come from `admin/AdminQueries`; changes go through each feature's own service so they're validated and audited there.
 8. Deploy: Render + Neon + Cloudflare Worker (web + Friday schedule); retire the old GitHub Action whenever. Done in code: `api/Dockerfile` (layered jar on a JRE, non-root, fast-start JIT flags), `application-prod.yaml`, `render.yaml` Blueprint (deploys only after CI passes), `web/cloudflare.config.ts` + `web/worker/index.ts`, `web/public/_headers`; dashboard steps in the README. CI's `deploy-web` job deploys the Worker on pushes to `main` after the API and web jobs pass.
 9. Tests + CI.
 

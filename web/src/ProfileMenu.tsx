@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useApi, type Me } from './api'
-import type { View } from './App'
+import Link from './Link'
+import { PATHS, type View } from './router'
 import { UserCircleIcon } from './icons'
 
 type TestEmailResult = { sentTo: string; subject: string; releaseCount: number }
@@ -58,9 +59,9 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
               </small>
             </div>
           )}
-          {view !== 'home' && <MenuLink hash="" label="My Artists" onClick={() => setOpen(false)} />}
-          {view !== 'settings' && <MenuLink hash="settings" label="Settings" onClick={() => setOpen(false)} />}
-          {isAdmin && view !== 'admin' && <MenuLink hash="admin" label="Admin" onClick={() => setOpen(false)} />}
+          {view !== 'home' && <MenuLink href={PATHS.home} label="My Artists" onClick={() => setOpen(false)} />}
+          {view !== 'settings' && <MenuLink href={PATHS.settings} label="Settings" onClick={() => setOpen(false)} />}
+          {isAdmin && view !== 'admin' && <MenuLink href={PATHS.admin} label="Admin" onClick={() => setOpen(false)} />}
           {isAdmin && (
             <button role="menuitem" onClick={sendTestEmail} disabled={sending}>
               Send Me a Test Email
@@ -75,16 +76,10 @@ export default function ProfileMenu({ me, view, onNotice }: Props) {
   )
 }
 
-function MenuLink({ hash, label, onClick }: { hash: string; label: string; onClick: () => void }) {
+function MenuLink({ href, label, onClick }: { href: string; label: string; onClick: () => void }) {
   return (
-    <button
-      role="menuitem"
-      onClick={() => {
-        onClick()
-        window.location.hash = hash
-      }}
-    >
+    <Link role="menuitem" href={href} onClick={onClick}>
       {label}
-    </button>
+    </Link>
   )
 }

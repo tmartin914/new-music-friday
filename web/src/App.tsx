@@ -8,6 +8,8 @@ import ProfileMenu from './ProfileMenu'
 import SettingsCard from './SettingsCard'
 import SpotifyCard from './SpotifyCard'
 import VerifyEmail from './VerifyEmail'
+import Link from './Link'
+import { currentView, onNavigate, PATHS, type View } from './router'
 import { zipPromptSkipped } from './settings'
 import ZipPrompt from './ZipPrompt'
 
@@ -34,14 +36,6 @@ function takeSpotifyOutcome(): string | null {
 
 const initialNotice = takeSpotifyOutcome()
 
-export type View = 'home' | 'settings' | 'admin'
-
-function viewFromHash(): View {
-  if (window.location.hash === '#admin') return 'admin'
-  if (window.location.hash === '#settings') return 'settings'
-  return 'home'
-}
-
 const TITLES: Record<View, string> = { home: 'New Music Friday', settings: 'Settings', admin: 'Admin' }
 
 function App() {
@@ -51,15 +45,11 @@ function App() {
   const [flags, setFlags] = useState<Flags>({})
   const [apiError, setApiError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(initialNotice)
-  const [view, setView] = useState<View>(viewFromHash)
+  const [view, setView] = useState<View>(currentView)
   const [zipSkipped, setZipSkipped] = useState(false)
   const [unverified, setUnverified] = useState(false)
 
-  useEffect(() => {
-    const onHashChange = () => setView(viewFromHash())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
+  useEffect(() => onNavigate(() => setView(currentView())), [])
 
   const loadUser = useCallback(
     () =>
@@ -79,7 +69,7 @@ function App() {
     if (isAuthenticated) loadUser()
   }, [isAuthenticated, loadUser])
 
-  const page: View = view === 'admin' && !me?.roles.includes('ADMIN') ? 'home' : view
+  const page: View = view === 'admin' && me && !me.roles.includes('ADMIN') ? 'home' : view
   const askForZip = !!me && !!flags.concerts && !me.zip && !zipSkipped && !zipPromptSkipped(me)
 
   if (isLoading) return <div className="centered muted">Loading…</div>
@@ -90,7 +80,10 @@ function App() {
         <h1>New Music Friday</h1>
         <p className="tagline">{TAGLINE}</p>
         {error && <p className="error">Sign-in failed: {error.message}</p>}
-        <button className="primary" onClick={() => loginWithRedirect()}>
+        <button
+          className="primary"
+          onClick={() => loginWithRedirect({ appState: { returnTo: window.location.pathname } })}
+        >
           Sign In
         </button>
       </div>
@@ -119,9 +112,9 @@ function App() {
               <p className="tagline">Only music released since last Friday</p>
             </>
           ) : (
-            <a className="back-link" href="#">
+            <Link className="back-link" href={PATHS.home}>
               Back to my artists
-            </a>
+            </Link>
           )}
         </div>
         {apiError && <p className="error">{apiError}</p>}

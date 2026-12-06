@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useApi, type Concert, type ConcertCheck, type Me, type MyConcerts } from './api'
+import Link from './Link'
+import { PATHS } from './router'
 
 type Props = {
   me: Me
@@ -54,14 +56,14 @@ export default function ConcertsCard({ me, onNotice }: Props) {
       <h2>Shows Near You</h2>
       {!me.zip ? (
         <p className="muted">
-          Add your zip code in <a href="#settings">Settings</a> to see your artists' upcoming shows nearby.
+          Add your zip code in <Link href={PATHS.settings}>Settings</Link> to see your artists' upcoming shows nearby.
         </p>
       ) : data === null ? (
         !error && <p className="muted">Loading…</p>
       ) : (
         <>
           <p className="muted concerts-meta">
-            Within {area} · <a href="#settings">Change</a>
+            Within {area} · <Link href={PATHS.settings}>Change</Link>
             {data.checkedAt && <> · Checked {timeAgo(Date.parse(data.checkedAt), now)}</>}
           </p>
           {data.concerts.length === 0 ? (

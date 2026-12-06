@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Auth0Provider } from '@auth0/auth0-react'
 import './index.css'
 import App from './App.tsx'
+import { navigate, PATHS } from './router'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -15,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
       }}
       useRefreshTokens
       cacheLocation="localstorage"
+      onRedirectCallback={(appState) => navigate(appState?.returnTo ?? PATHS.home, { replace: true })}
     >
       <App />
     </Auth0Provider>

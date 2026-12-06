@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
       // Per-version URLs would be public copies of the site that Auth0 and CORS don't allow anyway.
       previewUrls: false,
       assets: {
-        // Routing is hash-based, so every page is index.html.
+        // Page paths (/settings, /admin) are client-side routes, so any unknown path serves index.html.
         notFoundHandling: 'single-page-application',
       },
       env: {
