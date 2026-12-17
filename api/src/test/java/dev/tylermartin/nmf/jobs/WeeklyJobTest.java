@@ -93,7 +93,7 @@ class WeeklyJobTest extends IntegrationTest {
 			.containsEntry("artists_checked", 1)
 			.containsEntry("playlists_built", 1)
 			.containsEntry("emails_sent", 2);
-		assertThat(requestsTo("/v1/artists/tyga/albums")).hasSize(2);
+		assertThat(requestsTo("/v1/artists/tyga/albums")).hasSize(1);
 		assertThat(requestsTo("/v1/playlists/pl1/items")).singleElement()
 			.satisfies(request -> assertThat(request.body()).contains("spotify:track:birky"));
 		verify(mailer).send(argThat(message -> message.to().equals(USER_EMAIL)
@@ -119,7 +119,7 @@ class WeeklyJobTest extends IntegrationTest {
 		run();
 
 		assertThat(status()).containsEntry("status", "SUCCEEDED").containsEntry("emails_sent", 2);
-		assertThat(requestsTo("/v1/artists/tyga/albums")).as("the retry skips artists already checked").hasSize(2);
+		assertThat(requestsTo("/v1/artists/tyga/albums")).as("the retry skips artists already checked").hasSize(1);
 		verify(mailer, times(2)).send(argThat(sentTo(USER_EMAIL)));
 		verify(mailer, times(1)).send(argThat(sentTo(ADMIN_EMAIL)));
 	}
@@ -172,7 +172,7 @@ class WeeklyJobTest extends IntegrationTest {
 
 		playlistRebuilds.rebuild(user, runDate);
 
-		assertThat(requestsTo("/v1/artists/tyga/albums")).hasSize(2);
+		assertThat(requestsTo("/v1/artists/tyga/albums")).hasSize(1);
 		assertThat(requestsTo("/v1/playlists/pl1/items")).hasSize(2);
 	}
 

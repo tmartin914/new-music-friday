@@ -71,24 +71,23 @@ public class SpotifyClient {
 	 */
 	public List<SpotifyAlbum> albumsReleasedSince(String artistId, LocalDate since) {
 		List<SpotifyAlbum> albums = new ArrayList<>();
-		for (String group : List.of("album", "single")) {
-			for (int page = 0; page < MAX_ALBUM_PAGES; page++) {
-				int offset = page * ALBUM_PAGE_SIZE;
-				AlbumPage response = call(ARTIST_ALBUMS, () -> http.api()
-					.get()
-					.uri("/artists/{id}/albums?include_groups={group}&market={market}&limit={limit}&offset={offset}",
-							artistId, group, properties.market(), ALBUM_PAGE_SIZE, offset)
-					.headers(headers -> headers.setBearerAuth(accessToken()))
-					.retrieve()
-					.body(AlbumPage.class));
-				List<SpotifyAlbum> recent = response.items()
-					.stream()
-					.filter(album -> !album.earliestReleaseDay().isBefore(since))
-					.toList();
-				recent.stream().filter(album -> album.creditPosition(artistId) >= 0).forEach(albums::add);
-				if (recent.isEmpty() || response.next() == null) {
-					break;
-				}
+		for (int page = 0; page < MAX_ALBUM_PAGES; page++) {
+			int offset = page * ALBUM_PAGE_SIZE;
+			AlbumPage response = call(ARTIST_ALBUMS, () -> http.api()
+				.get()
+				.uri(
+						"/artists/{id}/albums?include_groups={groups}&market={market}&limit={limit}&offset={offset}",
+						artistId, "album,single", properties.market(), ALBUM_PAGE_SIZE, offset)
+				.headers(headers -> headers.setBearerAuth(accessToken()))
+				.retrieve()
+				.body(AlbumPage.class));
+			List<SpotifyAlbum> recent = response.items()
+				.stream()
+				.filter(album -> !album.earliestReleaseDay().isBefore(since))
+				.toList();
+			recent.stream().filter(album -> album.creditPosition(artistId) >= 0).forEach(albums::add);
+			if (recent.isEmpty() || response.next() == null) {
+				break;
 			}
 		}
 		return albums;

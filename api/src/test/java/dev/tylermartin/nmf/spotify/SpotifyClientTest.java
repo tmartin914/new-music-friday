@@ -71,10 +71,9 @@ class SpotifyClientTest extends IntegrationTest {
 	void albumsReleasedSinceKeepsRecentReleasesCreditedToTheArtistAndStopsPaging() {
 		String artist = "06HL4z0CvFAxyc27GXpf02";
 		respond("/v1/artists/" + artist + "/albums", 200, albumPage(true, album("new-album", "2026-12-04", artist),
-				album("feature", "2026-12-04", "someone-else"), album("still-recent", "2026-11-20", artist)));
-		respond("/v1/artists/" + artist + "/albums", 200, albumPage(true, album("old-album", "2026-01-01", artist)));
-		respond("/v1/artists/" + artist + "/albums", 200, albumPage(false, album("new-single", "2026-11", artist),
-				album("dated-single", "2026-12-01", artist)));
+				album("feature", "2026-12-04", "someone-else"), album("still-recent", "2026-11-20", artist),
+				album("new-single", "2026-11", artist), album("dated-single", "2026-12-01", artist)));
+		respond("/v1/artists/" + artist + "/albums", 200, albumPage(false, album("old-album", "2026-01-01", artist)));
 
 		List<SpotifyAlbum> albums = client.albumsReleasedSince(artist, LocalDate.parse("2026-11-01"));
 
@@ -82,10 +81,9 @@ class SpotifyClientTest extends IntegrationTest {
 			.containsExactly("new-album", "still-recent", "new-single", "dated-single");
 		assertThat(albums.get(2).releaseDay()).as("month-only dates can't be placed in a week").isEmpty();
 		assertThat(requestsTo("/v1/artists/" + artist + "/albums")).extracting(Request::query)
-			.as("albums page 2 has nothing recent, so singles start; singles have no next page")
-			.satisfiesExactly(q -> assertThat(q).contains("include_groups=album", "offset=0"),
-					q -> assertThat(q).contains("include_groups=album", "offset=10"),
-					q -> assertThat(q).contains("include_groups=single", "offset=0"));
+			.as("page 2 has nothing recent, so paging stops")
+			.satisfiesExactly(q -> assertThat(q).contains("include_groups=album,single", "offset=0"),
+					q -> assertThat(q).contains("include_groups=album,single", "offset=10"));
 	}
 
 	@Test

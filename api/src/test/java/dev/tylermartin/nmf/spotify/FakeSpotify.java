@@ -58,10 +58,9 @@ public final class FakeSpotify {
 		return requests.stream().filter(request -> request.path().equals(path)).toList();
 	}
 
-	/** Queues an artist's albums and singles: one page of each, with these albums in the first. */
+	/** Queues one artist-albums page (album + single groups) for integration tests. */
 	public static void artistReleases(String artistId, String... albums) {
 		respond("/v1/artists/" + artistId + "/albums", 200, albumPage(false, albums));
-		respond("/v1/artists/" + artistId + "/albums", 200, albumPage(false));
 	}
 
 	public static String album(String id, String releaseDate, String artistId) {

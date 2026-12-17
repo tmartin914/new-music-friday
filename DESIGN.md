@@ -44,7 +44,7 @@ Spotify enforces separate, undocumented daily quotas per endpoint for developmen
 
 - A long 429 pauses just that endpoint, persisted in `spotify_rate_limits` so restarts don't call it during the penalty.
 - `spotify_call_counts` records calls and 429s per endpoint per UTC day, to learn the real quotas.
-- The albums lookup costs 2 calls per artist (albums, then singles), so a weekly run for 58 artists needs ~116+. If the quota can't cover that, options: move to the older Spotify app (which handles it today) and retire the old GitHub Action, or spread checks across days.
+- The albums lookup was 2 calls per artist (separate album and single pages); it now uses one `include_groups=album,single` request per page, about 1 call per artist when one page is enough. Dev mode still caps the artist-albums endpoint at roughly 80 calls/day (~80 distinct artists per Friday if nothing else spends that quota). If the quota can't cover the artist list, options: move to the older Spotify app (which handled a larger list), extended quota, or a non-Spotify discovery source with Spotify only for resolution.
 - One build per user at a time (`spotify_connections.build_started_at` lease, 10 minutes).
 
 The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist; approvals take a transaction-scoped advisory lock so two admins can't both fill the last slot. Spreading release checks across the week doesn't work: releases drop Friday at midnight, so the check has to happen Friday.
