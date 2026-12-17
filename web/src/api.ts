@@ -204,7 +204,7 @@ export function useApi(): ApiRequest {
 
   return useCallback(
     async <T,>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
-      let token: string
+      let token: string | undefined
       try {
         token = await getAccessTokenSilently()
       }
