@@ -1,5 +1,6 @@
 package dev.tylermartin.nmf.playlists;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Optional;
@@ -26,7 +27,7 @@ class OAuthStateConsumer {
 				""")
 			.param("state", state)
 			.param("userId", userId)
-			.param("expiresAt", expiresAt)
+			.param("expiresAt", Timestamp.from(expiresAt))
 			.param("codeVerifier", codeVerifier)
 			.update();
 	}
