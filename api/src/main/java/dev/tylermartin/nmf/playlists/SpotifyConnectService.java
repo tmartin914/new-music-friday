@@ -5,12 +5,14 @@ import dev.tylermartin.nmf.access.AccessEvents;
 import dev.tylermartin.nmf.access.AccessService;
 import dev.tylermartin.nmf.audit.AuditAction;
 import dev.tylermartin.nmf.audit.AuditLog;
+import dev.tylermartin.nmf.spotify.SpotifyException;
 import dev.tylermartin.nmf.spotify.SpotifyPkce;
 import dev.tylermartin.nmf.spotify.SpotifyUserClient;
 import dev.tylermartin.nmf.users.User;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
@@ -35,7 +37,7 @@ public class SpotifyConnectService {
 	/** Value of the {@code spotify} query parameter on the redirect back to the web app. */
 	enum Outcome {
 
-		CONNECTED, CANCELLED, EXPIRED, NOT_APPROVED, REAUTHORIZE, ERROR
+		CONNECTED, CANCELLED, EXPIRED, NOT_APPROVED, NOT_ALLOWLISTED, REAUTHORIZE, ERROR
 
 	}
 
@@ -79,7 +81,8 @@ public class SpotifyConnectService {
 		random.nextBytes(bytes);
 		String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 		SpotifyPkce.Pair pkce = SpotifyPkce.generate(random);
-		states.save(new OAuthState(state, user.getId(), clock.instant().plus(STATE_TTL), pkce.verifier()));
+		Instant expiresAt = clock.instant().plus(STATE_TTL);
+		stateConsumer.insert(state, user.getId(), expiresAt, pkce.verifier());
 		return client.authorizeUrl(state, pkce.challenge());
 	}
 
@@ -119,25 +122,30 @@ public class SpotifyConnectService {
 						userId);
 				return Outcome.REAUTHORIZE;
 			}
-			if (!hasRequiredScopes(tokens.scope())) {
+			String scope = effectiveScope(tokens.scope());
+			if (!hasRequiredScopes(scope)) {
 				log.warn("Spotify connect for user {} missing scopes ({})", userId, tokens.scope());
 				return Outcome.ERROR;
 			}
 			SpotifyUserClient.Profile profile = client.me(tokens.accessToken());
-			transaction.executeWithoutResult(status -> store(userId, profile, tokens));
+			transaction.executeWithoutResult(status -> store(userId, profile, tokens, scope));
 			return Outcome.CONNECTED;
 		}
 		catch (RuntimeException e) {
-			log.warn("Spotify connect failed for user {}", userId, e);
+			if (isNotOnSpotifyAllowlist(e)) {
+				log.warn("Spotify connect for user {} rejected: Spotify account not on the developer app allowlist", userId);
+				return Outcome.NOT_ALLOWLISTED;
+			}
+			log.warn("Spotify connect failed for user {}: {}", userId, e.getMessage(), e);
 			return Outcome.ERROR;
 		}
 	}
 
-	private void store(Long userId, SpotifyUserClient.Profile profile, SpotifyUserClient.Tokens tokens) {
+	private void store(Long userId, SpotifyUserClient.Profile profile, SpotifyUserClient.Tokens tokens, String scope) {
 		SpotifyConnection connection = connections.findById(userId).orElseGet(() -> new SpotifyConnection(userId));
 		Map<String, Object> before = connection.getSpotifyUserId() == null ? null : connection.snapshot();
-		connection.connect(profile.id(), profile.displayName(), cipher.encrypt(tokens.refreshToken(), userId),
-				tokens.scope(), clock.instant());
+		connection.connect(profile.id(), profile.displayName(), cipher.encrypt(tokens.refreshToken(), userId), scope,
+				clock.instant());
 		connections.save(connection);
 		audit.record(userId, AuditAction.SPOTIFY_CONNECTED, userId, before, connection.snapshot());
 		events.publishEvent(new SpotifyConnected(userId));
@@ -161,12 +169,22 @@ public class SpotifyConnectService {
 		});
 	}
 
+	private static String effectiveScope(String granted) {
+		return granted == null || granted.isBlank() ? SpotifyUserClient.SCOPES : granted;
+	}
+
 	private static boolean hasRequiredScopes(String granted) {
-		if (granted == null) {
-			return false;
-		}
 		var grantedScopes = Arrays.asList(granted.split(" "));
 		return grantedScopes.containsAll(Arrays.asList(SpotifyUserClient.SCOPES.split(" ")));
+	}
+
+	private static boolean isNotOnSpotifyAllowlist(Throwable error) {
+		for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+			if (cause instanceof SpotifyException spotify && spotify.getMessage().contains("User Management")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 }

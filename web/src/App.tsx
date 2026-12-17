@@ -27,6 +27,8 @@ const SPOTIFY_OUTCOMES: Record<string, string> = {
   'not-approved': "Your Spotify access isn't approved",
   reauthorize:
     'Spotify already approved this app earlier but did not give us a new key. Remove New Music Friday at open.spotify.com/account/apps, then connect again here.',
+  'not-allowlisted':
+    "Spotify signed you in, but that Spotify account isn't on the app's developer allowlist. Sign in with the exact account your admin added in the Spotify Developer Dashboard (User Management), or ask them to add you.",
   error: "Couldn't connect Spotify. Try connecting again in a minute.",
 }
 

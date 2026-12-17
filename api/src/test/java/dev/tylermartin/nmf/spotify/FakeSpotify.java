@@ -92,6 +92,16 @@ public final class FakeSpotify {
 		respond("/v1/albums/" + albumId + "/tracks", 200, "{\"items\": [" + items + "], \"next\": null}");
 	}
 
+	private static Response tokenResponse(String body) {
+		if (body.contains("grant_type=authorization_code")) {
+			return new Response(200, """
+					{"access_token": "user-token", "expires_in": 3600, "refresh_token": "refresh-token",
+					 "scope": "playlist-modify-private playlist-read-private"}
+					""", Map.of());
+		}
+		return new Response(200, "{\"access_token\": \"app-token\", \"expires_in\": 3600}", Map.of());
+	}
+
 	private static HttpServer start() {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -100,8 +110,7 @@ public final class FakeSpotify {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 				requests.add(new Request(exchange.getRequestMethod(), path, exchange.getRequestURI().getQuery(),
 						exchange.getRequestHeaders().getFirst("Authorization"), body));
-				Response response = path.equals("/api/token")
-						? new Response(200, "{\"access_token\": \"app-token\", \"expires_in\": 3600}", Map.of())
+				Response response = path.equals("/api/token") ? tokenResponse(body)
 						: responses.getOrDefault(path, new ArrayDeque<>()).poll();
 				if (response == null) {
 					response = new Response(500, "{\"error\": \"no response queued for " + path + "\"}", Map.of());

@@ -19,6 +19,18 @@ class OAuthStateConsumer {
 		this.jdbc = jdbc;
 	}
 
+	void insert(String state, long userId, Instant expiresAt, String codeVerifier) {
+		jdbc.sql("""
+				INSERT INTO spotify_oauth_states (state, user_id, expires_at, code_verifier)
+				VALUES (:state, :userId, :expiresAt, :codeVerifier)
+				""")
+			.param("state", state)
+			.param("userId", userId)
+			.param("expiresAt", expiresAt)
+			.param("codeVerifier", codeVerifier)
+			.update();
+	}
+
 	Optional<Session> consume(String state) {
 		return jdbc.sql("""
 				DELETE FROM spotify_oauth_states WHERE state = :state
