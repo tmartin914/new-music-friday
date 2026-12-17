@@ -13,7 +13,7 @@ interface OAuthStateRepository extends JpaRepository<OAuthState, String> {
 	@Transactional
 	@Query(value = """
 			DELETE FROM spotify_oauth_states WHERE state = :state
-			RETURNING user_id AS "userId", expires_at AS "expiresAt"
+			RETURNING user_id AS "userId", expires_at AS "expiresAt", code_verifier AS "codeVerifier"
 			""", nativeQuery = true)
 	Optional<ConsumedState> consume(String state);
 
@@ -22,6 +22,8 @@ interface OAuthStateRepository extends JpaRepository<OAuthState, String> {
 		Long getUserId();
 
 		Instant getExpiresAt();
+
+		String getCodeVerifier();
 
 	}
 

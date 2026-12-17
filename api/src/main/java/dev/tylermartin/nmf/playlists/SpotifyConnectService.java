@@ -5,6 +5,7 @@ import dev.tylermartin.nmf.access.AccessEvents;
 import dev.tylermartin.nmf.access.AccessService;
 import dev.tylermartin.nmf.audit.AuditAction;
 import dev.tylermartin.nmf.audit.AuditLog;
+import dev.tylermartin.nmf.spotify.SpotifyPkce;
 import dev.tylermartin.nmf.spotify.SpotifyUserClient;
 import dev.tylermartin.nmf.users.User;
 import java.security.SecureRandom;
@@ -75,8 +76,9 @@ public class SpotifyConnectService {
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-		states.save(new OAuthState(state, user.getId(), clock.instant().plus(STATE_TTL)));
-		return client.authorizeUrl(state);
+		SpotifyPkce.Pair pkce = SpotifyPkce.generate(random);
+		states.save(new OAuthState(state, user.getId(), clock.instant().plus(STATE_TTL), pkce.verifier()));
+		return client.authorizeUrl(state, pkce.challenge());
 	}
 
 	/** Handles Spotify's redirect and returns where to send the browser next. Never throws. */
@@ -94,7 +96,13 @@ public class SpotifyConnectService {
 		if (consumed.isEmpty() || consumed.get().getExpiresAt().isBefore(clock.instant())) {
 			return Outcome.EXPIRED;
 		}
-		Long userId = consumed.get().getUserId();
+		var session = consumed.get();
+		Long userId = session.getUserId();
+		String codeVerifier = session.getCodeVerifier();
+		if (codeVerifier == null || codeVerifier.isBlank()) {
+			log.warn("Spotify connect for user {} missing PKCE verifier (start connect again)", userId);
+			return Outcome.ERROR;
+		}
 		if (error != null || code == null) {
 			return "access_denied".equals(error) ? Outcome.CANCELLED : Outcome.ERROR;
 		}
@@ -102,7 +110,7 @@ public class SpotifyConnectService {
 			return Outcome.NOT_APPROVED;
 		}
 		try {
-			SpotifyUserClient.Tokens tokens = client.exchangeCode(code);
+			SpotifyUserClient.Tokens tokens = client.exchangeCode(code, codeVerifier);
 			if (tokens.refreshToken() == null || !hasRequiredScopes(tokens.scope())) {
 				log.warn("Spotify connect for user {} returned no refresh token or missing scopes ({})", userId,
 						tokens.scope());

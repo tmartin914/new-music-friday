@@ -44,22 +44,26 @@ public class SpotifyUserClient {
 
 	}
 
-	public String authorizeUrl(String state) {
+	public String authorizeUrl(String state, String codeChallenge) {
 		return UriComponentsBuilder.fromUriString(properties.accountsUrl() + "/authorize")
 			.queryParam("client_id", properties.clientId())
 			.queryParam("response_type", "code")
 			.queryParam("redirect_uri", properties.redirectUri())
 			.queryParam("scope", SCOPES)
 			.queryParam("state", state)
+			.queryParam("code_challenge_method", "S256")
+			.queryParam("code_challenge", codeChallenge)
+			.queryParam("show_dialog", true)
 			.encode()
 			.toUriString();
 	}
 
-	public Tokens exchangeCode(String code) {
+	public Tokens exchangeCode(String code, String codeVerifier) {
 		var form = new LinkedMultiValueMap<String, String>();
 		form.add("grant_type", "authorization_code");
 		form.add("code", code);
 		form.add("redirect_uri", properties.redirectUri());
+		form.add("code_verifier", codeVerifier);
 		return tokenRequest(form);
 	}
 
