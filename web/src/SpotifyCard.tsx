@@ -47,7 +47,7 @@ export default function SpotifyCard({ playlistsPaused, onNotice }: Props) {
       onNotice(
         status.lastError
           ? `Playlist update failed: ${status.lastError}`
-          : `Playlist updated with ${status.playlistTrackCount} tracks`,
+          : `Playlist updated with ${status.playlistTrackCount} ${trackWord(status.playlistTrackCount)}`,
       )
     }
     wasUpdating.current = status.updating
@@ -162,8 +162,8 @@ function Connected({ status, busy, paused, onUpdate, onConnect, onDisconnect }: 
           <button className="primary small" disabled={busy} onClick={onConnect}>
             Reconnect Spotify
           </button>
-          <DisconnectButton status={status} busy={busy} onDisconnect={onDisconnect} />
         </div>
+        <AccountLine status={status} busy={busy} onDisconnect={onDisconnect} />
       </>
     )
   }
@@ -172,8 +172,8 @@ function Connected({ status, busy, paused, onUpdate, onConnect, onDisconnect }: 
     <>
       {status.playlistUrl ? (
         <p>
-          Your private <strong>New Music Friday</strong> playlist has {status.playlistTrackCount} tracks from the last 30
-          days. It's rebuilt every Friday.
+          Your private <strong>New Music Friday</strong> playlist has {status.playlistTrackCount}{' '}
+          {trackWord(status.playlistTrackCount)} from the last 30 days. It's rebuilt every Friday.
         </p>
       ) : status.updating || !status.lastError ? (
         <p className="muted">Building your playlist…</p>
@@ -193,8 +193,8 @@ function Connected({ status, busy, paused, onUpdate, onConnect, onDisconnect }: 
         >
           {status.updating ? 'Updating…' : 'Update Playlist'}
         </button>
-        <DisconnectButton status={status} busy={busy} onDisconnect={onDisconnect} />
       </div>
+      <AccountLine status={status} busy={busy} onDisconnect={onDisconnect} />
       <p className="muted allowance">
         {paused ? 'Playlist updates are paused right now. Your playlist keeps its current tracks.' : allowanceText(status)}
       </p>
@@ -214,11 +214,18 @@ function allowanceText(status: SpotifyStatus): string {
   return next ? `No updates left. Next one available ${next}.` : 'No updates left'
 }
 
-function DisconnectButton({ status, busy, onDisconnect }: Pick<ConnectedProps, 'status' | 'busy' | 'onDisconnect'>) {
+function trackWord(count: number | null): string {
+  return count === 1 ? 'track' : 'tracks'
+}
+
+function AccountLine({ status, busy, onDisconnect }: Pick<ConnectedProps, 'status' | 'busy' | 'onDisconnect'>) {
   return (
-    <button className="link-button" disabled={busy} onClick={onDisconnect}>
-      Disconnect{status.displayName ? ` ${status.displayName}` : ''}
-    </button>
+    <div className="spotify-account">
+      {status.displayName && <span>Connected as {status.displayName}</span>}
+      <button className="link-button" disabled={busy} onClick={onDisconnect}>
+        Disconnect
+      </button>
+    </div>
   )
 }
 

@@ -381,8 +381,41 @@ main {
   font-size: 1rem;
 }
 
+.spotify-card .actions {
+  flex-wrap: wrap;
+}
+
+.spotify-card .actions .primary.small,
+.spotify-card .actions .secondary.small {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.spotify-account {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.spotify-account span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spotify-account .link-button {
+  flex-shrink: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
 .spotify-card .allowance {
-  margin: 0.75rem 0 0;
+  margin: 0.35rem 0 0;
   font-size: 0.85rem;
 }
 
