@@ -15,6 +15,7 @@ createRoot(document.getElementById('root')!).render(
         audience: import.meta.env.VITE_AUTH0_AUDIENCE,
       }}
       useRefreshTokens
+      useRefreshTokensFallback
       cacheLocation="localstorage"
       onRedirectCallback={(appState) => navigate(appState?.returnTo ?? PATHS.home, { replace: true })}
     >

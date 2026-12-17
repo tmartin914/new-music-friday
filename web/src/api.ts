@@ -184,12 +184,39 @@ type ApiRequest = <T>(path: string, init?: { method?: string; body?: unknown }) 
 /** The parts of an RFC 9457 problem body the app reads; any field may be missing. */
 type Problem = { detail?: unknown; type?: unknown }
 
+/** Auth0 errors when the cached session cannot be renewed (expired refresh token, stale cache, etc.). */
+function needsFreshSignIn(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false
+  const error = (e as { error?: string }).error
+  return (
+    error === 'missing_refresh_token' ||
+    error === 'invalid_grant' ||
+    error === 'login_required' ||
+    error === 'consent_required' ||
+    error === 'interaction_required'
+  )
+}
+
+let signingInAgain = false
+
 export function useApi(): ApiRequest {
-  const { getAccessTokenSilently } = useAuth0()
+  const { getAccessTokenSilently, logout, loginWithRedirect } = useAuth0()
 
   return useCallback(
     async <T,>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
-      const token = await getAccessTokenSilently()
+      let token: string
+      try {
+        token = await getAccessTokenSilently()
+      }
+      catch (e) {
+        if (!needsFreshSignIn(e) || signingInAgain) throw e
+        signingInAgain = true
+        await logout({ openUrl: false })
+        await loginWithRedirect({
+          appState: { returnTo: window.location.pathname + window.location.search },
+        })
+        throw e
+      }
       if (!token) throw new Error('No access token')
       const response = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
         method: init.method ?? 'GET',
@@ -210,6 +237,6 @@ export function useApi(): ApiRequest {
       const text = await response.text()
       return (text ? JSON.parse(text) : undefined) as T
     },
-    [getAccessTokenSilently],
+    [getAccessTokenSilently, logout, loginWithRedirect],
   )
 }

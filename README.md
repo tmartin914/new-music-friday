@@ -44,7 +44,7 @@ Requirements: JDK 25, Docker, Node 24 (`nvm use`).
 ### Auth0
 
 1. **API** (Applications > APIs): any identifier, e.g. `https://api.newmusicfriday.app`. This is the audience. Enable "Allow Offline Access".
-2. **Single Page Application**: Allowed Callback URLs, Logout URLs and Web Origins = `http://localhost:5173`. Under Refresh Token Rotation, enable rotation.
+2. **Single Page Application**: Allowed Callback URLs, Logout URLs and Web Origins include `http://localhost:5173` and the deployed Worker URL. Enable **Refresh Token Rotation**. Set a refresh-token lifetime that matches how long you want returning users to stay signed in without clicking again (e.g. 30–90 days under Application > Refresh Token Expiration). The web app uses rotating refresh tokens and falls back to silent re-auth when possible; when the session is fully gone it clears stale cache and sends the user through sign-in again.
 3. **Role** `admin` (User Management > Roles), assigned to yourself.
 4. **Action**: create a Post Login action from [`auth0/post-login-action.js`](auth0/post-login-action.js), deploy it, and add it to the Login flow.
 
