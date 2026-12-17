@@ -25,6 +25,8 @@ const SPOTIFY_OUTCOMES: Record<string, string> = {
   cancelled: 'Spotify connection cancelled',
   expired: 'That Spotify sign-in link expired. Try connecting again.',
   'not-approved': "Your Spotify access isn't approved",
+  reauthorize:
+    'Spotify already approved this app earlier but did not give us a new key. Remove New Music Friday at open.spotify.com/account/apps, then connect again here.',
   error: "Couldn't connect Spotify. Try connecting again in a minute.",
 }
 

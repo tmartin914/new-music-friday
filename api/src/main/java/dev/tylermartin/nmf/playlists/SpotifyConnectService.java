@@ -35,13 +35,14 @@ public class SpotifyConnectService {
 	/** Value of the {@code spotify} query parameter on the redirect back to the web app. */
 	enum Outcome {
 
-		CONNECTED, CANCELLED, EXPIRED, NOT_APPROVED, ERROR
+		CONNECTED, CANCELLED, EXPIRED, NOT_APPROVED, REAUTHORIZE, ERROR
 
 	}
 
 	private final SpotifyUserClient client;
 	private final SpotifyConnectionRepository connections;
 	private final OAuthStateRepository states;
+	private final OAuthStateConsumer stateConsumer;
 	private final TokenCipher cipher;
 	private final AccessService access;
 	private final AuditLog audit;
@@ -52,11 +53,12 @@ public class SpotifyConnectService {
 	private final SecureRandom random = new SecureRandom();
 
 	SpotifyConnectService(SpotifyUserClient client, SpotifyConnectionRepository connections, OAuthStateRepository states,
-			TokenCipher cipher, AccessService access, AuditLog audit, ApplicationEventPublisher events,
-			TransactionTemplate transaction, AppProperties app, Clock clock) {
+			OAuthStateConsumer stateConsumer, TokenCipher cipher, AccessService access, AuditLog audit,
+			ApplicationEventPublisher events, TransactionTemplate transaction, AppProperties app, Clock clock) {
 		this.client = client;
 		this.connections = connections;
 		this.states = states;
+		this.stateConsumer = stateConsumer;
 		this.cipher = cipher;
 		this.access = access;
 		this.audit = audit;
@@ -92,13 +94,13 @@ public class SpotifyConnectService {
 		if (state == null) {
 			return Outcome.ERROR;
 		}
-		var consumed = states.consume(state);
-		if (consumed.isEmpty() || consumed.get().getExpiresAt().isBefore(clock.instant())) {
+		var consumed = stateConsumer.consume(state);
+		if (consumed.isEmpty() || consumed.get().expiresAt().isBefore(clock.instant())) {
 			return Outcome.EXPIRED;
 		}
 		var session = consumed.get();
-		Long userId = session.getUserId();
-		String codeVerifier = session.getCodeVerifier();
+		Long userId = session.userId();
+		String codeVerifier = session.codeVerifier();
 		if (codeVerifier == null || codeVerifier.isBlank()) {
 			log.warn("Spotify connect for user {} missing PKCE verifier (start connect again)", userId);
 			return Outcome.ERROR;
@@ -111,9 +113,14 @@ public class SpotifyConnectService {
 		}
 		try {
 			SpotifyUserClient.Tokens tokens = client.exchangeCode(code, codeVerifier);
-			if (tokens.refreshToken() == null || !hasRequiredScopes(tokens.scope())) {
-				log.warn("Spotify connect for user {} returned no refresh token or missing scopes ({})", userId,
-						tokens.scope());
+			if (tokens.refreshToken() == null) {
+				log.warn(
+						"Spotify connect for user {} succeeded but omitted a refresh token (remove the app at spotify.com/account/apps and connect again)",
+						userId);
+				return Outcome.REAUTHORIZE;
+			}
+			if (!hasRequiredScopes(tokens.scope())) {
+				log.warn("Spotify connect for user {} missing scopes ({})", userId, tokens.scope());
 				return Outcome.ERROR;
 			}
 			SpotifyUserClient.Profile profile = client.me(tokens.accessToken());

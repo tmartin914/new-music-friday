@@ -49,7 +49,7 @@ Spotify enforces separate, undocumented daily quotas per endpoint for developmen
 
 The Spotify slot limit (`nmf.spotify.max-users`) stays global since it mirrors Spotify's allowlist; approvals take a transaction-scoped advisory lock so two admins can't both fill the last slot. Spreading release checks across the week doesn't work: releases drop Friday at midnight, so the check has to happen Friday.
 
-Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate from the old NewMusicFriday app, so it has its own user allowlist). Redirect URI `http://127.0.0.1:8080/spotify/callback` (Spotify rejects `localhost`); add the live HTTPS one when deployed. User authorization uses PKCE (required for Spotify apps created after April 2025); the verifier is stored on `spotify_oauth_states` until the callback.
+Uses its own Spotify developer app "New Music Friday" (created Dec 5; separate from the old NewMusicFriday app, so it has its own user allowlist). Redirect URI `http://127.0.0.1:8080/spotify/callback` (Spotify rejects `localhost`); add the live HTTPS one when deployed. User authorization uses PKCE (required for Spotify apps created after April 2025); the verifier is stored on `spotify_oauth_states` until the callback. Spotify only issues a refresh token the first time a user approves the app — if connect failed after they clicked Agree (e.g. before PKCE shipped), they must remove the app at https://open.spotify.com/account/apps and connect again.
 
 ## Architecture
 
